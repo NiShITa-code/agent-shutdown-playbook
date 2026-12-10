@@ -1,0 +1,108 @@
+\section{After shutdown}\label{sec:after-shutdown}
+
+Once the shutdown objective has been achieved and confirmed, there may still be consequences of the
+agent's actions to address. A decision also needs to be made about whether and under what conditions
+the agent can run again.
+
+Some of this work can be done during the shutdown. Record what restrictions are in place, who can
+remove them and whether they expire automatically. When you restore shared infrastructure or
+services, check that you're not removing restrictions that are still required to keep the agent and
+its work stopped.
+
+Users who don't have access to the affected systems need to get help from the agent provider or the
+owners of those systems. All other activities (e.g., formal incident reporting) would follow the
+organization's incident response procedures, where applicable.
+
+\subsection{1. Address the consequences of the agent's actions}
+
+Stopping an agent does not reverse the actions it has already taken. An interrupted task may also
+have completed some of its operations but not others. Use the records collected during shutdown and
+the current state of the affected resources to establish which operations took effect. An operation
+for which the agent did not receive a response may still have completed at the receiving service.
+
+Determine which changes should be kept, which should be rolled back and which should be corrected.
+Where version histories or backups are available, compare the affected resources against their prior
+versions. Restoring an entire resource to an earlier version may remove legitimate changes made by
+others in the meantime. Some operations will require a separate action to undo their effect (e.g. a
+refund for a payment).
+(\href{https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction}{Microsoft:
+Compensating Transaction pattern}.)
+
+For partially completed tasks, decide whether to reverse the completed operations or complete the
+remaining operations under human control. Don't re-run any operations whose outcome is unknown,
+unless you know for certain that it is safe to do so.
+
+Some effects cannot be fully reversed. For example, removing published information does not remove
+copies already obtained by others, and deleting a sent message does not undo actions taken by its
+recipient. In such cases, identify the affected parties and take measures to limit further harm.
+Record any consequences that could not be resolved.
+
+\subsection{2. Prevent unintended resumption of work}
+
+Work which has stopped because a required resource has become unavailable may be restarted when that
+resource becomes available again. A workflow may in fact keep its execution state and simply
+re-attempt the operation which it was attempting when the worker or external service became
+unavailable.
+
+Before removing shutdown restrictions, determine what will happen to saved executions, pending
+approvals, queued requests, missed scheduled executions and suspended execution environments. Cancel
+or remove work that should not resume, without unnecessarily deleting records needed for
+investigation.
+
+If shared infrastructure or services need to be restored while the affected agent is still stopped,
+then replace the broad shutdown restrictions with agent- or agent work-specific restrictions. Confirm
+that these restrictions are working before restoring shared access. Where possible, restore the
+dependencies separately so that any unexpected resumption can be linked to the change that enabled
+it.
+
+\subsection{3. Decide whether and how the agent can run again}
+
+Allowing an agent to perform new tasks and allowing it to resume its interrupted task are separate
+decisions. If the previous task should not continue, start a new execution without loading the state
+that would resume it.
+
+If the agent was stopped because of harmful behavior or a control failure, identify what enabled
+that behavior before restoring the affected functionality. For example, if the agent performed an
+action it wasn't meant to do via a tool it had access to, simply changing its instructions wouldn't
+be enough, as the same action would still be possible in principle.
+
+Check the state of the agent when it starts up (its instructions, its persistent memory, its config
+and software). If the agent may have altered any of these or its execution environment, then restore
+or rebuild them from versions whose integrity you can establish. Replace any credentials that may
+have been exposed rather than re-activating them.
+
+Where possible, reproduce the actions that led to the shutdown in an isolated environment or using
+harmless substitutes for the affected resources. Check whether the revised controls prevent or
+detect those actions and whether the shutdown mechanisms remain functional. If the same task must be
+attempted again, consider allowing a narrower set of operations or requiring approval for the
+actions that previously caused harm.
+
+The person authorized to restart the agent should decide what tasks and what permissions can be
+restored, based on the results of these checks and any remaining risks. Functionality for which the
+requisite safeguards cannot be established should remain disabled.
+(\href{https://www.nist.gov/system/files/documents/2026/10/16/Key_Practices_for_Incident_Readiness_and_Response_in_Super_Intelligence\%20_Training_and_Evaluation.pdf\#page=10}{NIST,
+NSA and CISA: Verify and strengthen containment before resuming agent activity, Section 7}.)
+
+\subsection{4. Review the effectiveness of the shutdown}
+
+Use shutdown records to determine how long it took to achieve the shutdown objective, which
+activities continued after the first intervention, and which controls ultimately stopped them.
+Distinguish between when the stop control was applied and when its effect was actually confirmed.
+
+Identify why earlier interventions were insufficient. For example, a control may have stopped the
+agent application without stopping work delegated to an external service, or it may have terminated
+a process that was subsequently recreated by another component. Also identify activities whose state
+could not be verified, controls that required assistance from another party and restrictions that
+unnecessarily affected unrelated work.
+
+Use the findings to improve the shutdown procedure. That could be as simple as making the delegated
+work easier to find, providing independent means of stopping it, improving the records available for
+verification or making the shutdown controls accessible to the people who are in fact expected to
+use them. Where the shutdown has revealed a failure of a control, you should reproduce that failure
+under safe conditions and test whether the revised control deals with it.
+
+\begin{center}
+\includegraphics[width=1.00\linewidth]{figures/common-agent-shutdown-response.png}
+\end{center}
+
+\textbf{Figure 3. Common agent shutdown response.}

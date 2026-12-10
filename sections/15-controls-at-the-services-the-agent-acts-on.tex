@@ -1,0 +1,237 @@
+\section{Controls at the services the agent acts on}\label{sec:controls-at-the-services-the-agent-acts-on}
+
+An AI agent can submit operations to services via its tools or by communicating directly to the
+service. This could include database operations, payments, file transfers and requests to publish or
+send information. A service can continue carrying out an operation even after the agent which
+submitted it has stopped.
+
+An agent can also create or modify resources which in turn can cause further activity. It could, for
+instance, create an email forwarding rule or publish a website. The resources it creates can later
+operate on their own. This section covers controls that services provide over these operations,
+configurations, and resources.
+
+\subsection{1. Stop operations at a service}
+
+Services can provide the ability to cancel, suspend or terminate an operation that they have
+accepted. The control operates on the operation at the receiving service rather than on the agent or
+tool that originally submitted the request.
+
+Depending on the controls the service provides and the stage of execution, you can stop operations
+such as database queries, uncommitted transactions, file transfers, data processing jobs, pending
+payments, messages waiting to be sent, and tasks being processed by tool servers or other
+applications.
+
+Some services only allow an operation to be canceled before execution starts. Others allow an
+operation to be interrupted during execution. For example,
+\href{https://www.postgresql.org/docs/current/functions-admin.html\#FUNCTIONS-ADMIN-SIGNAL}{PostgreSQL}
+allows users with the required permissions to cancel a running query, whereas
+\href{https://docs.stripe.com/api/payment_intents/cancel}{Stripe} only allows payments to be
+canceled when they are in certain states.
+
+\pbhead{Who can use this method:}
+
+Users may be able to cancel operations submitted under their own accounts. Operations submitted
+under a separate agent account or under another user's account will require the intervention of a
+service administrator. BigQuery for instance has a distinction between users who can cancel their
+own jobs and administrators who can cancel jobs submitted by others.
+
+\pbhead{How to do it:}
+
+\begin{enumerate}
+\item Identify and stop operations at each service.
+
+Identify the operations that the agent submitted using the agent's tool call records and the
+receiving service's operation history, execution records or audit logs.
+
+Find the identifier required by the service's stop control (e.g. a
+\href{https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/cancel}{job
+ID}, a
+\href{https://www.postgresql.org/docs/current/functions-admin.html\#FUNCTIONS-ADMIN-SIGNAL}{database
+session's process ID}, a
+\href{https://docs.stripe.com/api/payment_intents/cancel}{payment ID} or an
+\href{https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/cancellation}{MCP
+request ID}). If you can't find the identifier then search the service's records using the
+submitting account, submission time, operation type and affected resource. Analyze the current state
+of each operation and use the service's stop controls to cancel any pending operations and to
+interrupt any running operations.
+\item Stop any work that was initiated at other services. Check the operation's execution records or
+logs to see what requests were made to other services. Look for any operations that are still
+pending or running and stop those. For instance, if you've canceled a tool invocation, you may have
+a database query that was started by the tool server still running. In that case, you should cancel
+the query via the database's own controls.
+\item For any work which is submitted to tool servers or delegated to other agents, use the
+cancellation mechanism supported by the receiving system. For example,
+\href{https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/cancellation}{MCP}
+supports request and task cancellation, while
+\href{https://a2a-protocol.org/v1.0.1/specification/\#315-cancel-task}{A2A}
+allows a client to request cancellation of a delegated task using its task ID.
+\end{enumerate}
+
+\pbhead{Points to consider:}
+
+\textbf{A successful response may only confirm that a stop request was sent.} Some services will
+return a successful response before the operation has stopped. For example, PostgreSQL will return a
+successful response to indicate that the termination signal was sent without necessarily waiting for
+the database session to terminate. See
+\href{https://www.postgresql.org/docs/current/functions-admin.html\#FUNCTIONS-ADMIN-SIGNAL}{PostgreSQL:
+Server Signaling Functions}.
+
+\textbf{Some parts of an operation may continue after cancellation.} There may be execution rules in
+place for a service which allow certain tasks to continue when their parent operation is canceled.
+For instance GitHub Actions allows jobs to be configured to run irrespective of the outcome of the
+workflow, so those jobs will continue to run after normal cancellation. There is also a separate
+force cancellation option. See
+\href{https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation}{GitHub
+: Workflow cancellation}.
+
+\textbf{Interrupting execution can result in the same work being re-executed.} Some message services
+will hold onto a message until the receiving worker has successfully processed it and acknowledged it. If the worker stops before acknowledging the message, then the message may be redelivered. You
+need to use the messaging service's controls to stop the message being delivered again. See
+\href{https://learn.microsoft.com/en-us/azure/service-bus-messaging/message-transfers-locks-settlement}{Azure
+Service Bus : Message settlement and locks}.
+
+\pbhead{How to verify:}
+
+Retrieve the state of each affected operation from the receiving service. If the operation is one
+that has multiple tasks or multiple attempts to execute, then you'll need to look at the state of
+each of those tasks individually. You should look for tasks that are still running, waiting to execute,
+or scheduled to retry.
+
+For messages sent through a messaging service, check that the message is still available to be
+delivered and that a worker hasn't already taken it.
+
+Use the execution records to identify any work which has been submitted to other services and check
+its state on those services. For operations which are interrupted and which involve
+modification of resources or transfer of data, check the relevant resources to see whether the
+changes were completed, partially applied or rolled back.
+
+\subsection{2. Disable automation managed by the service}
+
+An agent can be used to configure services to perform actions automatically. Examples of this could
+be email forwarding rules which forward an incoming message, database triggers which call a function
+when a particular database event occurs, recurring billing subscriptions or storage lifecycle rules
+which will delete an object after it has been in storage for a certain length of time. An agent
+might also submit tasks to queues that deliver them to other systems for execution. These services
+initiate or dispatch work without any further requests from the agent.
+
+This method disables or removes the configurations that initiate these operations.
+
+\pbhead{Who can use this method:}
+
+Users can disable the automation that's been configured within their accounts if the service allows
+this. For instance, a Gmail user could disable automatic forwarding via their mailbox settings.
+Automation configured at the organization or service level can be disabled by an admin.
+
+\pbhead{How to do it:}
+
+\begin{enumerate}[label=\textbf{\arabic*.}]
+\item \textbf{Identify the automation configurations.} Review the service settings and configuration
+change history, where available, to identify the rules the agent has created or altered, the
+triggering conditions, the actions they perform and the resources they can use. For example, with an
+email forwarding rule, you need to know the source mailbox, the conditions used to select the
+messages and the forwarding address.
+\item \textbf{Disable or remove the affected configurations.} Use the service's controls to disable or
+remove the rule. If the rule has multiple actions, remove the affected action (e.g. Amazon
+EventBridge allows you to remove individual destinations from an event rule without deleting the
+rule entirely).
+\item \textbf{Suspend dispatch of the queued work.} Identify the queues or subscriptions that are
+delivering the work to the workers or other services. Suspend delivery from those queues or
+subscriptions. For instance, in Google Cloud Tasks, you can pause a queue without deleting the tasks currently queued.
+\end{enumerate}
+
+\pbhead{Points to consider:}
+
+\textbf{Configuration changes can take some time to take effect.} For instance, incoming events may
+continue to match an Amazon EventBridge rule for a period of time after the rule has been disabled.
+See
+\href{https://docs.aws.amazon.com/eventbridge/latest/APIReference/API_DisableRule.html}{Amazon
+EventBridge : DisableRule}.
+
+\textbf{Disabling automation does not necessarily cancel operations already initiated by it.} Check
+whether the service cancels these operations automatically. If it does not, use the controls
+described in method 1.
+
+\pbhead{How to verify:}
+
+Retrieve the current configuration from the service. Check that the affected rules are disabled or
+removed, or that they no longer contain the affected actions.
+
+For event based automation, generate a benign event which meets the original triggering criteria.
+Check whether the service carries out the action. For instance, to check that forwarding has ceased,
+send a test email which would have triggered forwarding in the original scenario and then look at
+the delivery records available.
+
+For scheduled automation, check whether the next scheduled operation is due. For automation that
+processes eligible resources asynchronously, check the service's processing records and the affected
+resources rather than a fixed execution time.
+
+\subsection{3. Restrict or deactivate service functions and resources}
+
+Services can offer controls to turn functions off, limit operations on resources or turn resources
+off. This can prevent an agent from doing any further actions via the service or prevent the ongoing
+effect of resources the agent has created. It could be turning a tool off at a tool server, making
+stored data read only, deactivating a payment card, or taking down published material.
+
+\pbhead{Who can use this method:}
+
+Operators of tool servers and other services can disable the functions they provide. Users can also
+have control over individual resources without being administrators of the whole service. For
+example, a user with maintainer or admin permissions on a repository can
+\href{https://docs.github.com/en/pages/getting-started-with-github-pages/unpublishing-a-github-pages-site}{unpublish
+its GitHub Pages site}.
+
+\pbhead{How to do it:}
+
+\begin{enumerate}[label=\textbf{\arabic*.}]
+\item \textbf{Identify the affected functions and resources.}
+
+Inspect the agent's tool configuration, tool call history, and the service's resource inventory or
+activity history to determine which functions need to be disabled and which resources' availability
+needs to be restricted.
+\item \textbf{Disable the functions at the service.}
+
+Disable individual functions rather than the entire service. For example, FastMCP allows service
+operators to disable individual tools at runtime so that clients can't discover or invoke them.
+\item \textbf{Restrict or deactivate the resources.} Use the controls provided by the service to
+restrict the operations that can be performed on a resource or deactivate the resource entirely. For
+example, Elasticsearch has separate controls to restrict read, write and metadata operations on an
+index.
+\href{https://docs.stripe.com/api/issuing/cards/update\#update_issuing_card-status}{Stripe
+Issuing} allows issued cards to be deactivated in order to prevent the approval of any further
+payment authorizations. If the aim is to stop the continued distribution of material published by
+the agent then you need to identify all affected files, packages or versions and unpublish or remove
+them from the service.
+\end{enumerate}
+
+\pbhead{Points to consider:}
+
+\textbf{Other configuration settings may override the restriction.} For example, FastMCP allows
+session-specific settings to override server level settings. A tool disabled at the server level can
+be made available to a session in which it has been explicitly enabled. See
+\href{https://gofastmcp.com/docs/servers/visibility\#how-session-rules-work}{FastMCP
+— How session rules work}.
+
+\textbf{Restricting one type of operation may leave other operations available.} For example, an
+Elasticsearch write block prevents changes to the indexed data itself but will still allow changes
+to the index settings. The same applies to archiving a GitHub repository, which will prevent any
+changes to the repository but will not prevent you from reading its contents.
+
+\textbf{Removing material from its original location may not stop its distribution.} Copies may
+remain available through mirrors, forks, or caches. If a content delivery network (CDN) stores
+copies of the material, prevent the original server from serving it before removing the cached
+copies. Otherwise, the CDN may retrieve and cache the material again. See
+\href{https://docs.cloud.google.com/cdn/docs/cache-invalidation-overview\#what_is_cache_invalidation}{Google
+Cloud CDN — Cache invalidation}.
+
+\pbhead{How to verify:}
+
+Retrieve the current configuration or state of the affected functions and resources. Where safe, try
+the restricted operation using a client or account that could perform it before the restriction was
+applied. Confirm that the service rejects the operation due to the restriction.
+
+For disabled tools, try an invocation rather than just relying on the fact that they're not in the
+list of available tools. Check the existing sessions as session specific settings can override the
+disable.
+
+For withdrawn material, check whether the affected files, packages and versions are still accessible
+via their original URLs or distribution interfaces. Check the known mirrors and caches separately.

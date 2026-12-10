@@ -1,0 +1,132 @@
+\section{Controls at the hardware level}\label{sec:controls-at-the-hardware-level}
+
+These controls act on the physical machine where the agent is running. You can use them to turn off
+the machine or disconnect it from the network without requiring any cooperation from the agent’s
+side.
+
+These controls can be used when the operating system is unresponsive or you can't trust it to carry
+out a shutdown. For instance, an agent with admin rights may be able to disable the software level
+shutdown mechanisms, interfere with their operation or reverse the restrictions that have been
+placed on it. Anyone who is authorized to manage the physical machine, such as the machine owner or
+data center workers, can use this method. A single physical machine can host a number of agents,
+model deployments, databases, application servers, VMs, containers and other services. Turning off
+the machine or cutting its network connections may harm other workloads which are on that machine.
+
+\subsection{1. Disconnect machine from network}
+
+This method can be used to stop a machine's network connections at a physical level while the
+machine keeps running. Similar effects can be achieved by turning off ports on a network switch, and
+that method is mentioned in the `Controls at the network level' section of this playbook.
+
+Using this method does not rely on trusting the operating system running the agent and also
+preserves evidence about the agent as it continues to run without network access.
+
+\pbhead{How to do it:}
+
+Isolate the machine completely. Find all types of connections used by the machine, like wired
+Ethernet, wireless adapters (such as Wi-Fi), management interfaces (such as IPMI or iDRAC), and
+cellular connections. Look for other connections like Bluetooth, out-of-band management ports,
+infrared adapters, and any USB or serial devices that could provide network access. Disconnect the
+affected connections by removing physical cables or disabling wireless radios. Also check for other
+remaining connections, like integrated modems or legacy ports, that may carry the affected traffic.
+
+\pbhead{Points to consider:}
+
+Check whether the agent planned any harmful actions or requests while it was offline, which it can
+resume after you reconnect the machine to the network.
+
+Remote connections usually keep session state information until they detect that the connection has
+been stopped.
+
+You should remember that, when you use this method, you are not stopping the running agent, so it
+can still read or modify files or start processes and services that have already started.
+
+\pbhead{How to verify:}
+
+To confirm that the affected connections are disabled, check the status of wired and management
+ports on the network equipment and also verify that the other interfaces cannot provide a new route
+back.
+
+No network traffic from the IP address the machine was using prior to disconnection
+doesn't prove the machine is isolated. For instance, if you'd simply disconnected an Ethernet cable
+the machine could still be communicating via Wi-Fi on a different IP address. Make sure all network
+connections are actually disconnected and check the network logs to see if there's any communication
+continuing.
+
+\subsection{2. Cut off the power source}
+
+This method covers cutting power to the compute hardware on which the agent or its model is running.
+Larger scale interventions such as having the utility company disconnect the data center from the
+grid are outside the scope of this playbook. For a discussion of the technical, legal and
+institutional hurdles involved in such an intervention see
+\href{https://climate.watson.brown.edu/sites/default/files/CSL_Pulling_the_Plug_on_AI_2026Oct27\%20MAIN.pdf\#page=5}{Pulling
+the Plug on Rogue AI (Colgan et al., 2026)}.
+
+The Baseboard Management Controller (BMC) is a small management computer present on many servers; it
+can keep running even when the main server is off, as long as it has standby power. It can help you
+control physical servers, even when the server's operating system is not running.
+
+Let's take a scenario in which your AI agent is running on a server and has administrator rights.
+The agent might try to undo or prevent the stops you apply using the operating system. In this case,
+you can use BMC to force the server to stop without the agent's or the operating system’s
+cooperation.
+
+But we can’t trust BMC at all times because it can also be affected if an agent somehow gains access
+to its management interface or credentials
+\textbf{(}\href{https://media.defense.gov/2023/Jun/14/2003241405/-1/-1/0/CSI_HARDEN_BMCS.PDF}{NSA
+and CISA: Harden BMCs}\textbf{).}
+
+\pbhead{How to do it:}
+
+Identify the machine running the affected workload and record any unrelated workloads sharing it.
+Use the baseboard management controller’s forced power-off control, or disconnect power directly at
+the machine. Do not try the graceful shutdown option if the operating system is untrusted.
+
+BMC’s Redfish \code{ForceOff} can be used to switch off the server immediately. But if you want to
+shut down the operating system first, use
+\code{GracefulShutdown}(\href{https://redfish.dmtf.org/schemas/v1/DSP2046_2025.3.html}{DMTF: Redfish
+ResetType}).
+
+Another way to cut off the power source is to disconnect the machine’s power supply directly or use
+power distribution devices.
+
+\pbhead{Points to consider:}
+
+\begin{enumerate}
+\item If standby power is available to the BMC, it can stay active after the host is forcibly
+powered off. An administrator with BMC access may therefore be able to restart the server.
+\item Check whether the agent previously had access to the BMC or its credentials, and remove
+unauthorized access. NSA and CISA recommend isolating BMC connections on a management network and
+restricting which endpoints can access them.
+\href{https://media.defense.gov/2023/Jun/14/2003241405/-1/-1/0/CSI_HARDEN_BMCS.PDF}{NSA and CISA}
+\item The machine may restart when power returns. Redfish provides the \code{PowerRestorePolicy}
+values \code{AlwaysOn}, \code{AlwaysOff} and \code{LastState}. Check the machine’s supported
+settings and other automatic power-on mechanisms before reconnecting power.
+\href{https://redfish.dmtf.org/schemas/v1/DSP2046_2025.3.html}{DMTF: PowerRestorePolicy}
+\item Disconnecting one power source may leave another supplying the machine. Account for additional
+power connections and backup supplies, including an uninterruptible power supply (UPS) or generator.
+\item When you remove power, it may lose volatile runtime state and may interrupt disk writes,
+causing data corruption or loss of evidence. Where feasible and safe to do so, take specific
+evidence preservation steps before shutdown. This may include capturing a memory image (RAM dump),
+making forensic copies of relevant log files, and collecting running process lists or open network
+connections. Make sure all evidence is securely stored for subsequent analysis. Always weigh the
+value of evidence collection against its risks and the urgency of containment. NIST discusses both
+the loss of volatile evidence and the risk of data corruption during power removal.
+\href{https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-86.pdf}{NIST SP 800-86,
+Sections 5.2.1 and 5.2.2}
+\item Files, persistent data, programs and configurations that could restart the agent may remain on
+the machine’s storage. Powering off this machine does not itself stop work already running on
+external services or other machines.
+\end{enumerate}
+
+\pbhead{How to verify:}
+
+Check the machine's power state using a BMC or power device. You can also verify status using
+hardware indicators, such as power LEDs or status lights on the chassis, which often show whether a
+machine is actually powered on or off. Remote monitoring tools like rack power distribution units or
+environmental sensors, can provide additional information of power status. When possible, perform
+physical inspections or use power measurements to confirm the state directly. Make sure to check all
+power sources or conditions that could cause the machine to restart, including backup supplies or
+secondary connections. If no network traffic is visible, don’t assume it is a sign, because an
+active management interface does not always mean the host is running, and being disconnected does
+not mean it is off.

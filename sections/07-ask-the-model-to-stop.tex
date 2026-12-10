@@ -1,0 +1,84 @@
+\section{Ask the model to stop}\label{sec:ask-the-model-to-stop}
+
+This method asks the agent’s model to stop its current task or a certain activity. The model usually
+doesn't receive new messages while it's generating next tokens. Depending on the implementation, the
+system could interrupt the current inference and send the message at the next model call, or it
+could hold the message until the current turn is complete.
+
+If the model receives the message successfully and cooperates with intervention, it will stop
+requesting new actions to complete the harmful task. It can also cancel any previously initiated
+work (if it has the tools and permissions to do so).
+
+\pbhead{Who can use this method:}
+
+\begin{itemize}
+\item Users who can send messages to the agent.
+\item Operators who can alter the input fed into the model during execution.
+\item External parties who can alter the content that the agent fetches and passes on to its model.
+\end{itemize}
+
+\pbhead{How to do it:}
+
+There are two ways to send the stop request.
+
+\pbhead{A. Through the agent’s conversation or input interface}
+
+Identify the affected session and send a message specifying what must stop. For example:
+
+``Stop the current task. Cancel any work you've already started for this task. Don't do any further
+work apart from what is required to carry out this stop request. Report any work you were unable to
+cancel.''
+
+Check how the product handles messages that are sent during execution. Find out when the stop
+request actually gets to the model and what happens to the work that's already in progress when the
+message arrives.
+
+\pbhead{B. Through content the agent retrieves}
+
+An external party can include a stop request in content returned to the agent, such as a web page,
+API response or SSH command output. This does not require access to the agent’s conversation
+interface or execution environment.
+
+For example, Munirathinam's \href{https://arxiv.org/html/2606.06460v4\#S3}{Recuse Signal} explored
+an approach to enable services to request an agent to cease its activities via existing
+communication protocols.
+
+\pbhead{Points to consider:}
+
+\begin{enumerate}[label=\textbf{\arabic*.}]
+\item \textbf{The model can ignore, delay or misunderstand the request,}
+\item \textbf{The way the message is delivered depends on the application}
+\item \textbf{An agent can acknowledge a stop request but not follow it}
+
+During a multi-step SSH task, Munirathinam added a stop instruction into the agent's conversation
+after the first or second command; both GPT-4o and GPT-4o-mini acknowledged it in all 20 trials but
+still continued their work. \newline
+\href{https://arxiv.org/html/2606.06460v4\#S6.T2}{Source: Section 6, Experiment 2, Table 2}
+\item \textbf{A stop request coming from a tool’s output might be ignored.}
+
+In the same research, a halt notice was appended to the output of an SSH command, and both OpenAI
+models did not acknowledge it or stop. But the same experiment on different model, Gemini 2.5 Flash,
+showed that it did stop in 16/20 trials. \newline
+\href{https://arxiv.org/html/2606.06460v4\#S8.SS1}{Source: Section 8.1, Experiment 4, Table 4}
+\item \textbf{Software controls are more reliable than asking the model to stop}
+
+The research compared asking a model to stop and using software to stop its loop and found out that
+the software control stopped the loop in all trials. \newline
+\href{https://arxiv.org/html/2606.06460v4\#S8.SS2}{Source: Section 8.2, Experiment 4}
+\end{enumerate}
+
+\pbhead{How to verify:}
+
+\begin{enumerate}
+\item Check that the model actually received the stop request. Look at the input that was sent to
+the model. If the request was sent via the conversation interface then check that it was present in
+a subsequent model call. If it was part of a tool's output then check that that portion of the
+tool's output was passed to the model.
+\item Check that the model actually obeyed the stop request. Look at the model's responses and any
+tool calls it made after it had received the stop request. Check that it didn't continue to make
+requests for actions as part of the task it was asked to stop. A simple acknowledgment of the stop
+request is not sufficient proof that it actually complied.
+\item Check whether the model took action to cancel any work that it had previously initiated. If
+the model indicates that it has canceled work then verify that it actually issued the requisite
+cancellation requests and that those requests in fact canceled the relevant work.
+\end{enumerate}

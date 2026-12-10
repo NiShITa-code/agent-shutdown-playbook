@@ -1,0 +1,108 @@
+\section{Methods of shutdown}\label{sec:methods-of-shutdown}
+
+A shutdown method is an operation which can be used to bring the agent and its work to a safe state
+as defined in the shutdown objective.
+
+This might involve any of the following:
+
+\begin{enumerate}
+\item Removing the capabilities of agents like tools, permissions or connections.
+\item Pausing or ending execution of agent related work.
+\item Preventing agent’s work from restarting.
+\item Stopping what agent has already started or delegated externally.
+\item Preventing model’s new decisions from reaching agent’s software.
+\end{enumerate}
+
+\subsection{How the sections are organized}
+
+We start with the method of asking the model to stop the agent. The remainder of the sections
+look at the controls provided by the software, infrastructure, and services the agent interacts
+with.
+
+Agent software handles agent execution; model serving systems run the model to process inference
+requests and return outputs\textbf{.} Compute platforms provide and manage the execution
+environment. The hardware section covers the switches to turn the physical machines off.
+
+Identity and access controls determine which identities are allowed to access the resources and
+which actions they are permitted to carry out. Network controls govern the connections, routes and
+whether requests are forwarded or filtered. The services the agent acts on then carry out the operation
+requested by the agent or manage the resources that it is acting upon. There may be controls at
+those services which allow the responder to cancel some of the work.
+
+\begin{longtable}[l]{|>{\raggedright\arraybackslash}p{\dimexpr 0.352\linewidth-2\tabcolsep-1.50\arrayrulewidth\relax}|>{\raggedright\arraybackslash}p{\dimexpr 0.648\linewidth-2\tabcolsep-1.50\arrayrulewidth\relax}|}
+\hline
+Controls
+&
+What they act on
+\\ \hline
+\hyperref[sec:ask-the-model-to-stop]{Ask the model to stop}
+&
+Next steps the model will take.
+\\ \hline
+\hyperref[sec:control-model-inference]{Model serving system}
+&
+It includes the model's endpoint, API keys and gateways or proxies used between agent and model.
+
+This level includes the things that come in the path of the agent when it tries to reach the model.
+\\ \hline
+\hyperref[sec:controls-in-the-agent-software]{Agent software}
+&
+This includes the software that will use model’s output and execute its decisions
+\\ \hline
+\hyperref[sec:controls-at-the-operating-system-level]{Operating system}
+&
+Running process of agent, background jobs and the sub processes agent starts. \newline
+It also includes scheduled jobs (like cron jobs), local user account under which agent runs,
+environment variables, config files and data stored on the machine.
+\\ \hline
+\hyperref[sec:controls-at-the-compute-platform-level]{Compute platform}
+&
+The environment where the agent runs.
+
+Containers, clusters, sandboxes, serverless functions and virtual machines.
+
+Cloud accounts like AWS or GCP that can host or manage these environments.
+\\ \hline
+\hyperref[sec:controls-at-the-hardware-level]{Hardware}
+&
+Physical machine or hardware where the agent is running.
+
+Their power switch, cables or remote management controls.
+\\ \hline
+\hyperref[sec:controls-at-the-identity-and-access-level]{Identity and access}
+&
+This can include identity or credentials like agent account, login sessions, access token or API
+keys. \newline
+It also includes account permissions, policies and roles which decides agents access.
+\\ \hline
+\hyperref[sec:controls-at-the-network-level]{Network}
+&
+Routers, switches, private networks such as VPN or internet.
+
+Apart from this systems that can filter or block the \newline
+traffic of networks like firewalls, proxies, API and tool gateways, cloud security groups.
+\\ \hline
+\hyperref[sec:controls-at-the-services-the-agent-acts-on]{Services the agent acts on}
+&
+The system the agent interacts with like databases, tool servers such as MCP servers, internal APIs,
+shared stores, other agents, third-party services and payment providers
+\\ \hline
+\end{longtable}
+
+The diagram below illustrates one possible configuration of an AI agent. In this example, the agent
+software is running on a VM, and the model is being served by a different system. The agent can also
+initiate processes locally or submit work to external services. There are other possible
+configurations as well.
+
+The agent could run directly on the user's machine and access a model hosted remotely, or both the
+agent software and the model could run on the same machine. The agent could also run on a managed
+cloud platform where the provider controls the underlying execution environment.
+
+The numbered labels indicate where various shutdown methods can be applied. They don't represent a
+sequence of steps and not every agent deployment will necessarily contain all the elements shown.
+
+\begin{center}
+\includegraphics[width=1.00\linewidth]{figures/where-shutdown-methods-can-act.png}
+\end{center}
+
+\textbf{Figure 2. Where shutdown methods can act.}

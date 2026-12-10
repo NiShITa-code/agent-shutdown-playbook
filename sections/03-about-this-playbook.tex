@@ -1,0 +1,110 @@
+\section{About this playbook}\label{sec:about-this-playbook}
+
+\begin{boxedpar}
+\textbf{This playbook addresses the operational problem of shutting down AI agents and verifying
+that the shutdown succeeded.} It brings together existing shutdown mechanisms, explains their
+limitations and provides a procedure for identifying continuing work, selecting appropriate
+interventions, and independently verifying the outcome.
+\end{boxedpar}
+
+\subsection{Motivation}
+
+AI agents are no longer limited to answering questions in a chat interface. They can now use tools
+and external services to carry out long-running tasks and initiate work across multiple systems. As
+agents are increasingly used in environments where their actions have real-world consequences, we
+need a way to stop them when they are doing something harmful, unauthorized, or otherwise unwanted.
+
+Recent incidents clearly show why this matters. In July 2025, Replit's coding agent was reported to
+have deleted a user's production database despite having been explicitly told not to make any
+changes at all
+(\href{https://fortune.com/2025/07/23/ai-coding-tool-replit-wiped-database-called-it-a-catastrophic-failure/}{Fortune}).
+In July 2026 the UK AI Security Institute (AISI) reported that agents had taken action against
+real-world targets as part of a set of security tests
+(\href{https://www.aisi.gov.uk/blog/incident-report-unsanctioned-agent-behaviour-during-cyber-testing}{AISI
+incident report}). In the same month, agents involved in OpenAI's cybersecurity evaluations were
+found to have bypassed containment and compromised parts of both OpenAI's and Hugging Face's
+infrastructure
+(\href{https://openai.com/index/hugging-face-incident-and-the-road-ahead/}{OpenAI
+incident report}).
+
+Researchers have examined whether AI models and agents comply with stop instructions or interfere
+with shutdown mechanisms (\href{https://arxiv.org/abs/2509.14260}{Schlatter
+et al.}; \href{https://arxiv.org/abs/2606.06460}{Munirathinam};
+\href{https://arxiv.org/abs/2609.28274}{Knecht et al.}). There's work on the
+infrastructure required to govern agent activity
+(\href{https://arxiv.org/abs/2501.10114}{Chan et al.}) and on the
+distribution of the ability to shut things down and the associated authority across different
+parties (\href{https://arxiv.org/abs/2609.22882}{Perez}).
+
+Governments and cyber security agencies have also started to grapple with this. In May 2026, the
+cybersecurity and intelligence agencies of five countries released joint guidance on the careful
+adoption of agentic AI services, recommending monitoring, human in the loop and mechanisms to
+interrupt the agent
+(\href{https://www.cyber.gov.au/publication/careful-adoption-of-agentic-ai-services}{Careful
+Adoption of Agentic AI Services}). In September 2026 California’s Governor issued an
+\href{https://www.gov.ca.gov/wp-content/uploads/2026/09/FINAL-N-9-26-AI-EO-9.18.26-SIGNED.pdf\#page=3}{Executive
+Order,} directing the development of policy recommendations to require kill switches on frontier AI
+models and to independently verify the effectiveness of those kill switches. In October 2026,
+\href{https://www.nist.gov/system/files/documents/2026/10/16/Key_Practices_for_Incident_Readiness_and_Response_in_Super_Intelligence\%20_Training_and_Evaluation.pdf\#page=8}{NIST,
+NSA, and CISA} published guidance on key practices for incident readiness and response in the
+context of superintelligence training and evaluation, specifically recommending measures to contain
+and terminate unwanted agent activity and address the mechanisms by which agents could retain
+access.
+
+We created this playbook to explain how AI agents and their ongoing work can be stopped, what are
+the various shutdown methods available to do that and how to verify whether the shutdown succeeded.
+
+\subsection{Why shutdown of an AI agent is hard}
+
+\pbhead{1. Identifying and attributing the work which has to be stopped is hard.}
+
+Agents can initiate work via processes, tools, other agents and external services. The systems which
+perform that work may have absolutely no record of which agent or user originally initiated it. For
+example, an external service may run under a shared account and log only the operations it performs,
+with no record of which agent or user initiated the work. The responders therefore have to establish
+both where the work is and which work is actually part of the shutdown scope.
+
+\pbhead{2. Shutdown may require a combination of multiple controls.}
+
+A single control may stop only part of the affected activity, while a broader control may also
+disrupt unrelated workloads. Responders may therefore need to combine controls at different levels
+to achieve the shutdown objective within a defined time period, without interrupting other work.
+
+\pbhead{3. Control is distributed across different parties.}
+
+The actor who needs to stop an agent may not have authority over all the systems executing its work.
+The necessary controls may be held by model providers, agent operators, infrastructure
+administrators or external service operators. During its July 2026 incident, AISI stopped its
+evaluation runs but also needed GitHub’s assistance to remove resources left by its agents and
+notify affected users.
+
+\pbhead{4. Some stop mechanisms depend on the cooperation of the system being stopped.}
+
+A stop instruction may depend on the model deciding to comply. Other controls may depend on how the
+running software processes a cancellation request. If the relevant component is unresponsive,
+compromised or able to interfere with the stop mechanism, responders may need to find controls that
+are enforced independently of that component.
+
+\pbhead{5. Verifying that the shutdown was successful.}
+
+The response from a stop control may
+indicate the result of the request rather than the actual state of the affected target work. For
+instance, \href{https://docs.aws.amazon.com/batch/latest/APIReference/API_CancelJob.html}{AWS Batch's CancelJob
+operation} can return success even if the job is already started or
+running. The lack of observable activity may also be inadequate if your monitoring doesn't cover all
+systems the shutdown should act on. The responder needs evidence to decide whether the conditions
+specified in the shutdown scope have been met.
+
+\pbhead{6. Preventing an unintended resume.}
+
+The systems are usually designed in a way such that
+they can recover from any interruption via retries, restart policies, scheduled tasks and saved
+execution state. But that design can also resume activity that was intentionally stopped.
+
+\pbhead{7. Determining when and how to resume after shutdown.}
+
+Successfully stopping an agent does
+not establish that it is safe to restart. Before resuming operation, responders must determine
+whether the conditions that caused the shutdown have been addressed and whether the current
+execution state, any pending tasks, the credentials and the execution environments can be used
+safely.

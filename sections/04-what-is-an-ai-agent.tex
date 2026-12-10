@@ -1,0 +1,130 @@
+\section{What is an AI agent?}\label{sec:what-is-an-ai-agent}
+
+There's no single universal definition of an AI agent. Definitions generally share autonomy and the
+ability to act, but differ on what a system must do to count as an agent.
+
+OpenAI and Anthropic both focus on the model's ability to control workflow.
+\href{https://cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf\#page=4}{OpenAI}
+defines agents as systems that can carry out tasks on the user's behalf. The model controls
+execution, makes decisions, and dynamically selects the tools it needs to gather information or take
+action. Any application that uses a model without giving it control over workflow execution is not
+an agent.
+
+\href{https://www.anthropic.com/engineering/building-effective-agents}{Anthropic} makes a clear
+distinction between agents and workflows. In a workflow, the model and tools follow pre-defined code
+paths regardless of which path the model chooses. In an agent, the model is in control and
+dynamically steers its process and tool use. Both fall under the umbrella term of agentic systems.
+
+\href{https://www.langchain.com/blog/what-is-an-agent}{LangChain} defines an agent as any system in
+which the model decides the application’s control flow. So a model picking between two pre-defined
+options would count as an agent under that definition, even if it has extremely limited autonomy.
+They suggest it’s more useful to think in terms of degrees of agentic behavior, i.e. how much
+control the model has over what the system actually does.
+
+Other sources focus on what agents can do and how they are built. Drawing on existing definitions,
+an OECD working paper defines AI agents as systems that perceive and act in their environment to
+some degree of autonomy, using tools as required to achieve their goals and adapt to changing
+circumstances. It tends to use the term agentic AI for systems that involve multiple agents working
+together to achieve more complex objectives. \newline
+\href{https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.2400-102e2026.ipd.pdf\#page=74}{NIST's
+November 2026 initial public draft} defines an agent as a system that takes information from its
+environment and then acts autonomously to achieve a goal. It's typically a generative model coupled
+with scaffolding software that provides access to tools.
+
+\textbf{For our playbook, we define AI agents as a system, where a model chooses the next action,
+and the harness around it executes it. AI agents can autonomously perform tasks in multiple steps.
+Depending on the exact configuration, agents can have memory, hold credentials, start other
+processes or runs, delegate tasks, and communicate with other agents.}
+
+\subsection{What are the parts of an AI agent?}
+
+Parts of an AI agent typically include a model, tools, and agent software that coordinates their
+use.
+\href{https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/}{OpenAI}
+treats the model, tools, and instructions as three core components of an agent and discusses
+execution separately under
+orchestration. \href{https://docs.langchain.com/oss/python/langchain/agents}{LangChain} refers to an
+agent as a model and a harness (including prompts, tools and middleware). Other sources are very
+explicit about what the software around the model is.
+\href{https://www.anthropic.com/research/demystifying-evals-for-ai-agents}{Anthropic} uses the term
+harness or scaffold for the software that takes input, coordinates tool calls, and returns results.
+\href{https://www.nist.gov/news-events/news/2025/08/lessons-learned-consortium-tool-use-agent-systems}{NIST}
+use the term software scaffolding for the software that enables the model to use tools and take
+actions.
+
+Some descriptions also include the surrounding system when defining the parts of the agent.
+\href{https://cloud.google.com/resources/core-concepts-ai-agents}{Google Cloud's} description
+mentions six parts: the model, grounding, tools, data architecture, orchestration, and runtime.
+\href{https://www.anthropic.com/research/trustworthy-agents}{Anthropic's more recent description}
+lists four components: the model, the harness, the tools, and the environment.
+
+For this playbook, we distinguish four parts:
+
+1. The model \newline
+2. Agent software \newline
+3. Tools \newline
+4. Memory and state
+
+We use the term `agent software' to describe the software that actually does the work of running the
+agent: it makes the calls to the model, makes the tool calls, and processes the results. That's
+effectively what others would call the `harness', the `scaffolding', or the `orchestration layer'
+(though the exact scope of those terms can differ).
+
+\begin{center}
+\includegraphics[width=1.00\linewidth]{figures/agent-architecture.png}
+\end{center}
+
+\textbf{Figure 1. Simplified architecture of a tool-using AI agent.} This is a fairly standard agent
+architecture in which the model decides what the next action is and the agent software then deals
+with the model calls, tool execution and state. Real implementations may vary and the various
+components may be on the same machine or on different machines.
+
+\subsubsection{1. Model}
+
+The model, typically a large language model (LLM), consists of trained parameters and the
+architecture that specifies how those parameters are used for inference
+(\href{https://arxiv.org/html/2603.10023v2\#S5.SS3}{Sun et al., 2026, Section 5.3}). The model
+receives inputs, such as instructions, conversation history and results of previous actions. It
+generates an output that may include a request to use a tool. The model can be accessed via a
+provider's API (either directly or via a gateway), or it can run on the operator's own machines.
+
+\subsubsection{2. Agent software}
+
+The agent software manages the agent’s execution. It prepares inputs for the model, processes its
+outputs, checks whether requested actions are permitted, calls tools and returns their results to
+the model.
+
+This software is also referred to as the agent harness or scaffold. The terms are sometimes used
+interchangeably
+(\href{https://www.anthropic.com/research/demystifying-evals-for-ai-agents}{Anthropic}), although
+their scope varies across sources.
+\href{https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.2400-102e2026.ipd.pdf\#page=73}{NIST’s
+draft terminology}, for example, refers to scaffolding software that equips the model with tools.
+
+In this playbook, agent software refers to the software that manages the agent’s execution, as
+distinct from the operating system and other infrastructure on which the agent depends.
+
+\subsubsection{3. Tools}
+
+Tools provide a way for the agent to interact with its environment. The agent can use tools to read
+and write files, execute commands, search the web, send messages and call external APIs. The work
+started through a tool may continue after the tool call returns or the agent stops.
+
+\subsubsection{4. State and memory}
+
+State is the information the agent software maintains about an execution. It can include
+conversation history, task progress, intermediate results and pending actions. The software uses
+some of this information to prepare subsequent inputs to the model and determine how execution
+continues.
+
+Memory allows the agent to retain and retrieve information from previous interactions. It can be
+part of the execution state (short-term memory) or maintained separately for use across sessions
+(long-term memory) (\href{https://docs.langchain.com/oss/python/concepts/memory}{LangChain, Memory
+overview}).
+
+State and memory can be held in RAM for the duration of the run or can be stored in files or
+databases. Some systems will take snapshots of the execution state and store these as checkpoints so
+that execution can be resumed after an interruption.
+
+Agents may also have execution logs. These record events during execution and can help investigate
+what the agent did.

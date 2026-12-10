@@ -1,0 +1,482 @@
+\section{Controls at the compute platform level}\label{sec:controls-at-the-compute-platform-level}
+
+Compute platforms provide control over the execution environments and workloads that are used to run
+the agents, their tools and the work they start. These platforms include container engines,
+virtual machine managers, orchestration systems, managed sandbox services and serverless compute
+platforms. Some controls leverage operating system mechanisms to halt execution. The operator can
+apply them without going to the OS level or identifying and managing OS processes. For instance, an
+operator can halt an entire VM without going into the guest OS at all, or halt a workload running
+across multiple machines without accessing each machine individually. Depending on the platform, the
+operator can also remove the execution environments and alter the settings responsible for their
+automatic startup, restart, or replacement.
+
+\subsection{1. Pause, stop, or remove containers}
+
+A container provides an isolated environment in which software can run. Containers are normally
+created from an image which contains the application code, its dependencies and its configuration.
+The agent, its model, its tools and the work it's doing can all be running in separate containers.
+
+Containers can run on physical machines, inside virtual machines, or on infrastructure from a cloud
+provider. The container engine (e.g. Docker, Podman) and the managed compute platform can provide
+varying levels of control over how the containers are run.
+
+This method provides options for pausing, stopping, checkpointing, and removing containers, as well
+as preventing automatic restarts. Controls over workloads managed by orchestration systems are
+covered separately.
+
+\pbhead{Who can use this method:}
+
+Admins of the container engine, users running containers under their own account and users with
+container lifecycle controls at the managed compute platforms can use this method. A standard Docker
+install on Linux would allow root and members of the Docker group to manage containers.
+\href{https://docs.podman.io/en/latest/markdown/podman.1.html?\#rootless-mode}{Rootless Podman}
+allows a user to manage containers under their own account without the need for root privileges.
+
+\pbhead{How to do it:}
+
+\begin{enumerate}[label=\textbf{\arabic*.}]
+\item \textbf{Identify the affected containers.} Review the container inventories on the machines and
+compute platforms the agent uses. Use the container IDs, names, images, labels, startup commands,
+and associated workloads to identify the containers running the agent, tools, or work the agent has
+started. Include any stopped or paused containers that may later restart or resume.
+
+If the agent uses a remote container engine, review that engine's inventory as well. Because
+inventories can be split by user account or namespace, check all relevant engines, user accounts,
+and namespaces. See
+\href{https://docs.docker.com/engine/manage-resources/contexts/\#introduction}{Docker
+contexts} and
+\href{https://github.com/containerd/containerd/blob/main/docs/namespaces.md}{containerd
+namespaces}.
+\item \textbf{Prevent automatic restarts.} Check each affected container's restart policy and turn off
+automatic restarts where applicable. See
+\href{https://docs.docker.com/engine/containers/start-containers-automatically/\#use-a-restart-policy}{Docker:
+Restart policies}.
+
+If an OS service manager starts the container, also change the service's restart and auto-startup
+settings. If an orchestration system manages the container, use the controls outlined in
+`\textit{Stop workloads managed by orchestration and scaling systems' so it does not restart} the
+workload or create replacement containers.
+\item \textbf{Pause or stop the containers.} Based on the shutdown scope and available controls, use
+one of the following approaches.
+
+\begin{itemize}
+\item \textbf{Pause the container.} Suspend its processes without terminating them. This preserves
+the execution state so the processes can resume later. See
+\href{https://docs.docker.com/reference/cli/docker/container/pause/\#description}{Docker:
+Pause a container}.
+\item \textbf{Stop the container.} This terminates its processes and leaves the container for later
+use. Some container runtimes initially send a signal to the main process asking it to exit, then
+forcibly terminate it if it fails to exit within the specified time period. If you need to terminate
+execution without waiting for a normal exit, use the forced termination control. See
+\href{https://docs.docker.com/reference/cli/docker/container/stop/\#description}{Docker:
+Stop a container} and
+\href{https://docs.docker.com/reference/cli/docker/container/kill/\#description}{Docker:
+Kill a container}.
+\item \textbf{Checkpoint and stop the container.} Some container runtimes support checkpointing,
+which saves a container's state to storage so it can be restored later. Select the option that stops
+the container after the checkpoint is created, since some runtimes also support checkpointing while
+the container is still running. See
+\href{https://docs.podman.io/en/latest/markdown/podman-container-checkpoint.1.html\#leave-running-r}{Podman:
+Container checkpointing}.
+\end{itemize}
+\item \textbf{Remove the containers if required.} If the existing containers should no longer be
+available for restart, remove them through the container engine or compute platform. Some engines
+also support forced removal of
+\href{https://docs.docker.com/reference/cli/docker/container/rm/\#force}{running
+containers}.
+
+Removing a container removes its writable filesystem layer. Data in any mounted volumes or
+directories remains. It does not stop new containers from being created from that image. See
+\href{https://docs.docker.com/engine/storage/drivers/\#container-and-layers}{Docker:
+Container storage.}
+\end{enumerate}
+
+\pbhead{Points to consider:}
+
+\begin{enumerate}
+\item Check for privileged operation, writable access to sensitive host paths, and access to the
+container engine. These permissions can let the agent act outside the container. Check if the agent
+could create other containers and include them in the inventory.
+\href{https://docs.docker.com/engine/security/\#docker-daemon-attack-surface}{Docker: daemon attack
+surface}.
+\item \textbf{Stopping a container engine does not necessarily stop its containers.} Some container
+engines allow containers to continue executing when their management service is unavailable. For
+example, Docker's \href{https://docs.docker.com/engine/daemon/live-restore/}{live restore feature}
+allows running Linux containers to survive the shutdown of the Docker daemon. Apply the stop control
+to the containers themselves.
+\item \textbf{Containers can restart after a manual stop.} The behavior depends on the restart
+policy. For example, Docker's \code{always} policy allows a manually stopped container to restart
+when the Docker daemon restarts, whereas the \code{unless-stopped} policy does not.
+See \href{https://docs.docker.com/engine/containers/start-containers-automatically/\#use-a-restart-policy}{Docker: Restart
+policies.}
+\item \textbf{Containers created by an agent may run outside its original container.} An agent with
+access to the host's container engine or a remote container engine can create independently managed
+containers. Stopping the original container does not stop these containers. See
+\href{https://docs.gitlab.com/ci/docker/using_docker_build/\#known-issues-with-docker-socket-binding}{GitLab
+: Docker socket binding}.
+\item \textbf{The available controls depend on the container's execution environment.} For example,
+Docker supports pausing Linux containers and Windows containers using Hyper-V isolation, but not
+Windows containers using process isolation. Managed platforms may also expose controls over groups
+of containers rather than individual containers. Stopping an
+\href{https://learn.microsoft.com/en-us/azure/container-instances/container-instances-stop-start\#stop}{Azure
+Container Instances container group} terminates all containers in the group without preserving their
+execution state.
+\item \textbf{Removing a container doesn't necessarily remove the resources it can be recreated
+from.} Its image, its deployment config, its mounted volumes and host directories can all still
+exist. Another container could then use that configuration and stored data to resume the agent's
+work. Removing a container can also destroy data stored in its writable filesystem layer. See
+\href{https://docs.docker.com/engine/storage/\#container-layer-basics}{Docker:Container storage}
+\end{enumerate}
+
+\pbhead{How to verify:}
+
+\begin{enumerate}
+\item Retrieve the current state of each affected container from the container engine or compute
+platform. Make sure it's paused if you're expecting it to be suspended, or that it's no longer
+running if you're expecting it to have been terminated. If the container has been removed then
+confirm that its ID is no longer present in the list of running and stopped containers.
+\item Where host-level access is available, review the processes associated with the container and
+confirm they are either suspended or have ended, according to the applied control. A container
+engine becoming unavailable is not evidence that the processes associated with it have stopped.
+\item Retrieve the current restart settings and confirm that automatic restarting is disabled. Check
+the container engine's lifecycle events for any subsequent starts, restarts or resumptions. Repeat
+the container inventory checks to identify replacement containers, which may have different IDs or
+names.
+\item For managed container platforms, you should be looking at the execution state of the
+containers or container groups rather than just the status of the stop request.
+\end{enumerate}
+
+See \href{https://docs.docker.com/reference/cli/docker/container/inspect/}{Docker : Container
+inspection}, \href{https://docs.docker.com/reference/cli/docker/system/events/}{Container lifecycle
+events}, and
+\href{https://learn.microsoft.com/en-us/azure/container-instances/container-state}{Azure Container
+Instances : Container states}.
+
+\subsection{2. Suspend, stop, or terminate virtual machines}
+
+A virtual machine (VM) provides a virtual computer with its own operating system (the guest OS). A
+hypervisor is the software that runs the VMs on the host machine.
+
+An agent (its model, its tools and the work it does) can run in one or more VMs. Those VMs can be
+running on a PC, on a private server, on public cloud infrastructure or inside other VMs via
+\href{https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/enable-nested-virtualization}{nested
+virtualization}. Light weight VMs (e.g.
+\href{https://github.com/firecracker-microvm/firecracker\#features--capabilities}{Firecracker
+microVMs}) can also be used to provide a VM environment for individual workloads.
+
+Stopping a VM stops execution within that VM (including the guest OS, any processes, containers and
+any nested VMs running within it). That's achieved via the hypervisor or compute platform controls
+rather than the guest OS controls.
+
+\pbhead{Who can use this method:}
+
+Users who manage VMs on their own PCs, VM infrastructure administrators and users with VM lifecycle
+control at the cloud platform level. For instance the Azure Virtual Machine Contributor role allows
+you to manage the VM itself. Having administrative access to the guest OS doesn't necessarily equate
+to having access to the hypervisor or the cloud management controls.
+
+\pbhead{How to do it:}
+
+\begin{enumerate}
+\item Find out the affected virtual machines:
+
+Check the agent's deployment configuration, tool calls, and infrastructure activity logs to identify
+VMs where the agent, its tools, models, or ongoing work are running. Use VM identifiers, names,
+tags, disk image, and the associated workload config to identify them.
+
+Next, for locally managed VMs, check the inventories of the virtualization software the agent uses.
+Some virtualization software maintains separate user-level and system-wide inventories. For example,
+libvirt's QEMU driver supports both per-user and system-wide management interfaces.
+
+For cloud-hosted VMs, look at the relevant accounts, projects, subscriptions and regions. Check the
+infrastructure activity logs for VM creation and startup requests from the agent. CloudTrail on AWS,
+for example, records EC2 instance creation and other management API calls. Don't forget to include
+stopped, suspended and hibernated VMs, which could potentially resume the work.
+\item Prevent automatic startup and restart. Check the VM's automatic startup settings and the actions
+configured when the guest OS shuts down or crashes, and disable any settings that would cause the
+affected VM to restart. For example, in Hyper-V, a VM can be configured to start automatically when
+the Hyper-V management service starts.
+
+If some other system is managing the VM (e.g. an autoscaling group, some scheduled automation or a
+high availability system which is designed to maintain workload availability), use the appropriate
+controls under `Stop workloads managed by orchestration and scaling systems' to prevent it from being automatically replaced or
+recovered.
+\item Suspend or stop the virtual machines. Use the lifecycle controls available from the hypervisor or
+compute platform. If you want to stop the VM while preserving its current memory state, then pause
+the VM (e.g. libvirt can suspend a VM while preserving its state in memory).
+
+If you need to retain the execution state without having the VM's memory allocated on the host, use
+a save state or hibernation control. These controls save the execution state to storage and then
+shut down the VM, enabling it to be resumed later. See Amazon EC2: Instance hibernation and libvirt:
+Managed save.
+
+To terminate execution without preserving the running memory state, use the VM's shutdown or
+power-off control. A graceful shutdown requests the guest operating system to end its processes and
+shut down normally. A forced power-off terminates the VM without waiting for the guest OS to finish
+shutting down. See libvirt: Shutdown and Forced termination.
+\item Terminate or remove the virtual machines, if required. If an existing VM must no longer be
+available for startup, terminate or delete it through the hypervisor or compute platform. Check
+whether this action also deletes its attached disks, saved execution state and configuration. For
+instance, Amazon EC2 will permanently remove a terminated instance but can be configured to retain
+the attached storage.
+\end{enumerate}
+
+\pbhead{Points to consider:}
+
+\textbf{A graceful shutdown may be dependent on the guest OS.} A shutdown request from the
+hypervisor may require the guest OS to respond and complete its own shutdown sequence. If the guest
+is unresponsive or you don't trust it to complete that sequence, then you need to use a control that
+doesn't require it to cooperate. EC2 for example provides a
+\href{https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-stop-methods.html}{stop
+option which effectively bypasses the guest OS shutdown}. This can result in incomplete writes and
+data corruption.
+
+\textbf{A guest OS shutdown can result in the VM being restarted.} Some hypervisors allow the admin
+to configure what happens when a guest OS requests a power off. Libvirt for instance has
+\href{https://www.libvirt.org/formatdomain.html\#events-configuration}{lifecycle event settings} which allow a VM to be restarted as a result of a guest power off request.
+
+\textbf{An agent can create VMs outside of its original execution environment.} An agent with access
+to virtualization software or cloud management APIs can create additional VMs. Stopping the original
+VM may not stop any of the VMs it created which are running independently. On the other hand, stopping
+an outer VM will stop any VMs running within it.
+
+\textbf{Protection settings can prevent a VM from being stopped or terminated.} On some platforms
+you can set up protection settings to prevent accidental shutdown or deletion. For example,
+\href{https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-stop-protection.html}{Amazon
+EC2 stop protection} will prevent an instance from being stopped via the management API when the
+protection is enabled. Changing that setting may require additional permissions.
+
+\textbf{Removing a VM's saved definition may leave the VM itself still running.} On some platforms,
+the saved definition of a VM is managed separately from the VM itself. For example, Libvirt allows
+you to remove the saved definition of a running VM without stopping the VM. In this case, the VM can
+continue to run with any agent inside it. You must check the VM's actual execution state rather than
+simply assume that the VM is no longer running because its saved definition has been removed.
+
+\textbf{Restoring a saved VM state can be used to resume the agent's execution.} Hibernation, saved
+VM states and certain snapshots preserve the contents of the VM's memory. For example,
+\href{https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/checkpoints\#types-of-checkpoints}{Hyper-V
+standard checkpoints} capture the VM's memory state. Restoring such a state can resume the agent and
+its running processes from the point at which the state was saved. If such states are retained then
+you should restrict access to the controls that allow them to be restored.
+
+\textbf{Stopping and terminating a VM can have different effects on its storage.} Persistent disks
+may remain available after the VM has stopped or been deleted, whereas data on temporary storage may
+be lost. For example, on Amazon EC2, data on persistent EBS volumes will be retained when an
+instance stops, but data on instance store volumes will be lost. Retained disks and machine images
+can also be used to create new VMs.
+
+\pbhead{How to verify:}
+
+Retrieve the execution or power state of each affected VM from the hypervisor or compute platform.
+Make sure the VM has actually reached the state that was intended (i.e. paused, suspended, powered
+off, terminated, etc.). Don't confuse the state of the management operation with the VM's execution
+state. Azure is a good example, as it reports
+\href{https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing\#provisioning-states}{power
+state and provisioning state} separately.
+
+If a VM gets terminated then make sure the platform reports that termination is complete. Some
+platforms will temporarily hold on to terminated instances in their inventory.
+
+Check the VM's auto-start and auto-restart settings. Check the infrastructure activity logs for any
+subsequent start, resume, restore or create operations. If another system is responsible for the VM,
+then check that system's workload inventory for replacement instances.
+
+If the agent can create VMs on other hosts or cloud platforms, repeat the inventory checks at those
+locations.
+
+\subsection{3. Stop managed execution sandboxes}
+
+A sandbox is an isolated execution environment in which an agent can run code or commands with
+restricted access to the rest of the system. An agent can run entirely within a sandbox or it can
+use the sandbox to run individual tasks.
+
+Platforms such as \href{https://e2b.dev/docs}{E2B},
+\href{https://modal.com/docs/guide/sandboxes}{Modal} and
+\href{https://www.daytona.io/docs/en/sandboxes/}{Daytona} give you controls
+over sandbox execution without requiring direct access to the underlying containers or VMs. You can
+use those controls to pause, stop or kill sandboxes.
+
+\pbhead{Who can use this method:}
+
+Users and administrators with access to the sandbox execution controls can use this method. If the
+agent product manages the sandboxes internally and doesn't expose those controls to users then the
+team that runs the product will need to get involved.
+
+\pbhead{How to do it:}
+
+\begin{enumerate}[label=\textbf{\arabic*.}]
+\item \textbf{Identify the impacted sandboxes.}
+
+Check the agent's execution config, tool call history, and sandbox creation responses to find the
+sandbox IDs. Then use the platform's sandbox inventory to find the sandboxes associated with the
+affected agent or task. Where possible, filter the inventory by application, project, creation time,
+or any metadata attached to the sandbox. Include any sandboxes created automatically by tools, any
+sandboxes that are paused, and any additional sandboxes created from a copy of an existing one. See
+\href{https://docs.e2b.dev/sandbox/list}{E2B - List sandboxes} and
+\href{https://modal.com/docs/sdk/py/latest/Sandbox\#list}{Modal - List
+sandboxes}.
+\item \textbf{Prevent automatic resumption.} Determine whether the platform has the capability to
+automatically resume a paused/stopped sandbox upon receipt of a request. Where possible disable
+automatic resumption. If automatic resumption cannot be disabled then terminate the sandbox or block
+the requests which would cause it to be resumed. If the agent software is configured to
+automatically create replacement sandboxes, then use the relevant controls provided by the software
+to prevent this.
+\item \textbf{Pause, stop, or terminate the sandboxes.} Use the platform's sandbox management
+interface. Pausing may preserve running processes and their memory state, allowing execution to
+resume later. Stopping may terminate the processes while retaining the filesystem. Terminating or
+deleting the sandbox can permanently remove the execution environment. The available controls and
+retained state differ between platforms. See
+\href{https://www.daytona.io/docs/en/sandboxes/\#sandbox-lifecycle}{Daytona —
+Sandbox lifecycle}.
+
+Some platforms also permit a deadline to be set for automatic termination. Daytona for instance has
+a \href{https://www.daytona.io/docs/en/sandboxes/\#wall-clock-ttl}{wall-clock
+time-to-live setting} which will delete the sandbox when its deadline has been reached irrespective
+of whether it's running or paused.
+\end{enumerate}
+
+\pbhead{Points to consider:}
+
+\textbf{Disconnecting from a sandbox may leave the processes running.} For instance if you simply
+close the browser tab that's connected to a
+\href{https://docs.github.com/en/codespaces/about-codespaces/understanding-the-codespace-lifecycle\#stopping-a-codespace}{GitHub
+Codespace} the remote execution environment will still be running.
+
+\textbf{Accessing a paused sandbox can resume its execution.} Some platforms support automatic
+resumption when a request reaches the sandbox. For example, with
+\href{https://docs.e2b.dev/sandbox/auto-resume\#what-counts-as-activity}{E2B's
+automatic resumption setting} enabled, reading a file or accessing an app that's running inside the
+sandbox will cause it to resume. Even an operator looking at the sandbox during a shutdown can cause
+it to resume.
+
+\textbf{An inactivity timeout is not a fixed termination deadline.} Some platforms reset the
+inactivity timer whenever a qualifying request is received. For example, retrieving an
+\href{https://developers.openai.com/api/docs/guides/tools-code-interpreter\#expiration}{OpenAI
+Code Interpreter container} or managing its files resets its inactivity timer. Such requests will
+therefore delay the inevitable timeout.
+
+\pbhead{How to verify:}
+
+Retrieve the execution state of each sandbox via the platform's management interface. Ensure that it
+is paused, stopped or terminated as per the control you've selected. If termination is asynchronous
+then you need to wait for the platform to report that termination has completed rather than relying
+on the initial response.
+
+For paused sandboxes, check the auto-resume settings without carrying out any operations which would
+cause the sandbox to resume. If the termination is time-based, then check the resulting execution
+state after the timeout has expired.
+
+Inspect the sandbox inventory for any environments that were created or resumed post-shutdown
+(including replacement sandboxes with different IDs).
+
+\subsection{4. Stop workloads managed by orchestration and scaling systems}
+
+An agent and its components can be deployed as workloads managed by systems such as Kubernetes,
+Amazon EC2 Auto Scaling and Google Cloud managed instance groups. A workload is an application or
+component that is deployed for execution. These systems can maintain a specified number of running
+instances, scale that number in response to demand and replace instances which terminate or fail.
+
+When you stop an individual container or VM, it may cause the management system to create a
+replacement. This method stops running instances of the workload and changes the configuration to
+prevent the platform from spawning new instances or recreating existing ones.
+
+\pbhead{Who can use this method:}
+
+Infrastructure administrators, such as Kubernetes cluster administrators or cloud infrastructure
+administrators, and application operators with permission to manage the affected workloads can use
+these controls.
+
+If workloads are managed through a system such as Argo CD or Flux, access to that deployment system
+or its configuration repository may also be required.
+
+\pbhead{How to do it:}
+
+Check the compute platform's workload inventory and deployment configurations. Identify the
+workloads that are running the agent, its model, tools and workers (including any workloads that the
+agent has created). Find the associated scaling policies, scheduled capacity changes and recovery
+settings.
+
+Disable or modify any configurations which could result in an increase in the number of instances
+post-shutdown. If a separate deployment system is responsible for maintaining the workload's
+configuration then modify the configuration at that system's source or disable the automatic
+deployment for the affected workload. For example,
+\href{https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/\#automatic-self-healing}{Argo
+CD's automatic self-healing} can restore a configuration stored in a repository after it has been
+changed directly in the cluster.
+
+Depending on the available controls and the shutdown objective, use one of the following approaches.
+
+\begin{itemize}
+\item \textbf{Scale the workload to zero.} If the platform maintains a specified number of instances,
+set that number to zero. Ensure any minimum capacity setting is not preventing this. The platform
+will then work to remove the instances while keeping the workload definition in place. For example,
+in Kubernetes you can scale a deployment to zero. Ensure automatic termination is enabled if the
+platform relies on that to remove the instances.
+\item \textbf{Stop or suspend the instances via their managing platform.} Some platforms let you stop
+or suspend managed instances without removing them from the workload. Use the workload management
+controls rather than stopping the individual VMs. For example,
+\href{https://docs.cloud.google.com/compute/docs/instance-groups/suspended-and-stopped-vms-in-mig\#behavior_and_configuration}{Google
+Cloud managed instance groups} support stopping and suspending their VMs. If you stop the VMs
+individually via the individual VM controls you can end up with the group recreating
+\href{https://docs.cloud.google.com/compute/docs/instance-groups/about-repair\#automatically_repair_a_failed_vm}{them}.
+\item \textbf{Remove the workload definition.} Remove the configuration responsible for maintaining the
+workload and select the option that also removes its managed instances (where supported). This can
+be used for workloads which don't have a configurable instance count. For example a
+\href{https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/\#updating-a-daemonset}{Kubernetes
+DaemonSet} maintains a copy of the workload on each eligible machine. Deleting the DaemonSet will
+normally result in the deletion of its Pods, but Kubernetes also provides an option to delete the
+Daemonset which leaves the Pods running.
+\item \textbf{Disable automatic replacement and stop instances individually.} Where supported, disable
+the platform's ability to create replacement instances before stopping the existing instances
+through their container or VM lifecycle controls.
+\end{itemize}
+
+\pbhead{Points to consider:}
+
+\textbf{Individual instances may be protected from automatic termination.} Some platforms will allow
+an instance to be protected from removal when the workload's required capacity is reduced. For
+example,
+\href{https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-instance-protection.html\#instance-protection-considerations}{Amazon
+EC2 Auto Scaling's scale-in protection} can leave instances running even when the group's desired
+capacity is zero. Turning off protection at the group level will not turn off protection for the
+individual instances. You have to turn off the protection on the individual instances separately.
+
+\textbf{Instances may continue running while they're waiting to be terminated.} Platforms may delay
+termination in order to allow the application to complete its work or to save its data. For example,
+\href{https://docs.aws.amazon.com/autoscaling/ec2/userguide/gracefully-handle-instance-termination.html}{Amazon
+EC2 Auto Scaling termination lifecycle hooks} will, by default, allow an instance to continue
+running for up to an hour, and this can be increased. Check whether the configured delay is greater
+than the time within which the agent needs to stop.
+
+\textbf{Instances kept in reserve may remain running.} Some platforms will have additional instances
+that can be brought into service when demand goes up. For example an
+\href{https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html\#ec2-auto-scaling-warm-pools-core-concepts}{Amazon
+EC2 Auto Scaling warm pool} can contain running, stopped and hibernated VMs which won't count
+towards the group's desired capacity. Scaling the active workload down to zero may leave the
+instances in the pool running or may cause the platform to create additional reserve instances. The
+reserve pool configuration should be adjusted or removed separately.
+
+\textbf{Removing an instance from the management inventory may leave it executing.} For example,
+\href{https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/\#forced-pod-termination}{forced Pod deletion in Kubernetes} removes the Pod from the Kubernetes API without waiting for
+confirmation that the processes it was running on the node have actually terminated. The processes
+can continue to run even after the Pod has been removed from the inventory.
+
+\pbhead{How to verify:}
+
+Check both the configured state of the workload and the actual state of its instances. A configured
+instance count of zero does not necessarily mean that all instances have stopped. For example,
+\href{https://docs.cloud.google.com/compute/docs/reference/rest/v1/regionInstanceGroupManagers/resize}{Google
+Cloud's instance group resize operation} will report complete once the instances have been scheduled
+for removal, even if they haven't actually been removed yet.
+
+Check the state of the affected instances (those being created, those waiting to terminate, those
+protected from termination and those in reserve). Check the platform's activity logs for any failed
+or delayed termination operations.
+
+If a workload definition has been removed, check whether the instances it was managing still exist.
+If instances were removed from the management inventory without confirmation of termination then
+check their execution state via the container engine, the hypervisor or the host OS.
+
+Retrieve the scaling, recovery, scheduled capacity and deployment settings from the systems that
+manage them. Confirm that none is configured to restore the affected workload. Inspect the
+platform's activity logs for any new instances or replacements created post-shutdown.

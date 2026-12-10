@@ -1,0 +1,174 @@
+\section{When an incident occurs}\label{sec:when-an-incident-occurs}
+
+The following recommendations outline how to plan, execute and verify the shutdown of an agent
+during an incident. They don't necessarily need to be carried out in any particular order. When
+you've multiple responders involved, maintain a single record of the decisions taken, the controls
+applied, the results of those controls, outstanding actions and who is responsible for those
+actions.
+
+\subsection{Preserve evidence}
+
+Before you apply any controls that could destroy evidence you must first preserve the records
+required to investigate the incident, establish what work remains and verify that the shutdown has
+actually occurred. These include the conversation history, tool calls, execution logs,
+configurations, process information, execution state in memory, authentication and network records,
+and the identifiers of any delegated tasks, any external jobs created, and any resources created.
+The evidence must be stored outside the agent's control with the original timestamps.
+
+\subsection{1. Assess the incident and contain immediate harm}
+
+Establish what the activity is, what systems are involved and what the potential consequences would
+be if the activity continues. Assess the severity and urgency of the incident. Consider:
+
+\begin{itemize}
+\item What harm has actually occurred and what further harm could occur?
+\item Whether the agent has acted outside its authorized scope or bypassed a control.
+\item Whether the agent still has the access and capability to do any further harm.
+\item Whether the extent of the affected activity is known.
+\end{itemize}
+
+If continued execution could cause significant harm, pause or otherwise contain the affected
+activity while investigating. Do not wait until the cause of the incident has been established.
+Following the July 2026 incident, OpenAI introduced a procedure for its most serious alerts.
+Responders are expected to halt the relevant activity if they can't establish within 30 minutes of
+receiving the alert that it's a false positive.
+
+\subsection{2. Determine the shutdown scope}
+
+Determine what activity must stop, what must remain operational and by when the shutdown must take
+effect.
+
+Don't restrict your scope to just the agent that caused the incident. Take into account any work
+that it may have initiated or delegated (including work that may be running on other systems). Check
+whether terminating the parent agent will also terminate its child agents and any work that it has
+delegated or not.
+
+Investigate other agents that may have been impacted by the same control failure, or that may have
+received instructions, data or credentials from the affected agent.
+
+\subsection{3. Select and apply shutdown controls}
+
+Select the stop method based on your shutdown objective and the time limit you have to achieve it.
+Consider what each method actually stops, what can continue on its own, whether the agent can bypass
+or reverse the stop and what other workloads will be impacted.
+
+Determine whether the harmful activity can be contained by disabling a particular capability or
+whether the agent's execution has to be terminated. For instance, if an agent is making unauthorized
+changes to a database then disabling its write permissions at the database may be sufficient to
+contain the incident much more quickly than it would be to identify and terminate all of its
+processes. However, operations already in progress may require the cancellation or termination of
+the existing sessions.
+
+The agent may have compromised a component and so you might need to use controls which don't rely on
+that component for enforcement. For instance, if the agent has compromised the OS you could use
+controls provided by the hypervisor or the physical machine.
+
+Wherever possible disable any automatic restarts, retries and triggers prior to terminating the
+affected activity.
+
+Don't limit the shutdown to just the credentials originally assigned to the agent and the existing
+restart mechanisms. Look at all the credentials the agent accessed or exposed during the incident
+and revoke or rotate those as appropriate. Look at any mechanisms the agent may have created or
+altered during the incident to allow it to maintain access or to re-establish itself.
+
+\subsubsection{Selecting shutdown methods}
+
+\begin{longtable}[l]{|>{\raggedright\arraybackslash}p{\dimexpr 0.244\linewidth-2\tabcolsep-1.50\arrayrulewidth\relax}|>{\raggedright\arraybackslash}p{\dimexpr 0.558\linewidth-2\tabcolsep-1.50\arrayrulewidth\relax}|}
+\hline
+\textbf{Effect}
+&
+\textbf{Methods}
+\\ \hline
+\textbf{Prevent further model inference}
+&
+\textbf{Model serving system:} disable API keys, deny inference permissions or stop model deployments.
+
+\textbf{Network:} block routes to model endpoints.
+\\ \hline
+\textbf{Stop ongoing execution}
+&
+\textbf{Agent software:} cancel or terminate runs and sub-agents.
+
+\textbf{Operating system:} pause or terminate processes and stop services.
+
+\textbf{Compute platform:} pause or stop containers, workloads, virtual machines or sandboxes. \newline
+\textbf{Hardware:} turn off physical machines.
+\\ \hline
+\textbf{Prevent further access or actions}
+&
+\textbf{Agent software:} disable tools, hold or refuse actions.
+
+\textbf{Operating system:} restrict access to local resources.
+
+\textbf{Identity and access:} remove permissions, revoke credentials, terminate sessions or disable
+accounts. \newline
+\textbf{Network:} restrict network traffic. \newline
+\textbf{Hardware:} physically disconnect network connections.
+
+\textbf{Services the agent acts on:} restrict or block the agent's actions at the service.
+\\ \hline
+\textbf{Prevent execution from resuming}
+&
+\textbf{Agent software:} disable schedules and triggers, cancel pending tasks and prevent resumption
+from saved state.
+
+\textbf{Operating system:} disable services, schedules and triggers.
+
+\textbf{Compute platform:} disable restart policies and prevent workload recreation.
+
+\textbf{Identity and access:} prevent the agent from obtaining new credentials where these enable
+execution to resume.
+\\ \hline
+\textbf{Stop work submitted to other systems}
+&
+\textbf{Agent software:} cancel delegated work where supported.
+
+\textbf{Services the agent acts on:} cancel pending or ongoing jobs, workflows, transactions and
+other operations where supported.
+\\ \hline
+\textbf{Mitigate the effects of completed actions}
+&
+\textbf{Affected services and resource owners:} reverse changes, remove created resources, revoke
+exposed credentials or restrict access to published information. Some effects cannot be reversed.
+\\ \hline
+\end{longtable}
+
+A single method may be contributing to a number of objectives and in some cases achieving one
+objective may require controls at a number of levels. See the individual method sections for the
+method, limitations and verification.
+
+\subsection{4. Verify the shutdown}
+
+Check that the shutdown objective has been achieved. If activity continues or further systems are
+identified, revise the shutdown scope and apply further controls.
+
+Where the status of an activity cannot be established, record it as unknown and determine
+promptly whether further containment is required.
+
+\subsection{5. Coordinate with other parties}
+
+Get in touch with the parties whose intervention is required as soon as you identify the need for
+controls which you do not hold. Do not wait until the investigation is complete. These could be
+model providers, infrastructure providers, credential issuers and operators of the services on which
+the agent has acted.
+
+Describe the activity observed, the affected systems and resources impacted, when the activity took
+place, its known or potential impact, the containment actions already taken and what is still
+outstanding. Provide any identifiers that would allow the recipient to find the activity in their
+own systems (account IDs, model/request IDs, job IDs, resource IDs, IP addresses, URLs, etc.).
+Include timestamps with time zones and any relevant logs, tool calls or agent transcripts as
+evidence.
+
+Specify what intervention is required and how urgent it is. Ask the recipient to confirm which
+activity they have stopped, when the controls came into effect and what is still active or unknown. Provide a point of contact they can reach out to if they have any further questions.
+Share any further findings as the investigation proceeds.
+
+Notify parties whose systems, accounts or data may have been affected, including those whose
+infrastructure the agent used to get to other systems, even if their intervention is not required
+for the shutdown. Distinguish between confirmed findings and suspected activity.
+
+Use verified contact points and secure means of communication. Share only the information that is
+required for the recipient to respond. Strip out any usable credentials and any other sensitive
+information that isn't relevant to the response. If the agent has access to the normal channels of
+communication then use a channel outside of its control. Comply with all relevant legal, regulatory
+and contractual reporting requirements.

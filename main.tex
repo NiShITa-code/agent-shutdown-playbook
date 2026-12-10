@@ -1,0 +1,125 @@
+% Agent shutdown playbook
+% Nishita Jain. Mentors: Sam Boger, Ze Shen Chin. Singapore AI Safety Fellowship. Research Manager: Jonathan Ng.
+%
+% Each top-level section is a file in sections/ and starts on a new page.
+% Compile with pdfLaTeX (the Overleaf default), three passes.
+
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{textcomp}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{parskip}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{fvextra}
+\usepackage{needspace}
+\usepackage[colorlinks=true,urlcolor=linkblue,linkcolor=linkblue,linktoc=all]{hyperref}
+\hypersetup{bookmarksdepth=3}   % the PDF side panel still lists every heading, as before
+\hypersetup{pdftitle={Agent shutdown playbook},pdfauthor={Nishita Jain}}   % what a PDF reader shows as title and author
+
+% To set the text in a sans-serif face close to the original document, uncomment:
+% \usepackage[scaled=0.92]{helvet}\renewcommand{\familydefault}{\sfdefault}
+
+\definecolor{linkblue}{HTML}{1155CC}
+\setcounter{secnumdepth}{0}          % headings keep the numbers written in the text
+\setlist[itemize]{label=\textbullet}
+\setlist[enumerate]{label=\arabic*.}
+\emergencystretch=3em
+\frenchspacing                       % the same space after a full stop as between words
+\setlength{\LTpre}{0.6\baselineskip}
+\setlength{\LTpost}{0.6\baselineskip}
+\renewcommand{\arraystretch}{1.25}
+
+% ---- the contents page ------------------------------------------------------------------------------
+\setcounter{tocdepth}{2}             % lists the sections and the methods under them; 1 = sections only, 3 = one level more
+\makeatletter
+% a section: bold, with a little room above it and its page number at the right
+\renewcommand*\l@section[2]{%
+  \addpenalty\@secpenalty
+  \addvspace{0.85em \@plus 1pt}%
+  \begingroup
+    \parindent\z@ \rightskip\@pnumwidth \parfillskip-\@pnumwidth
+    \leavevmode\bfseries #1\nobreak\hfil\nobreak\hb@xt@\@pnumwidth{\hss #2}\par
+    \nobreak \global\@tocaftersectiontrue
+  \endgroup}
+% a method or other sub-heading: indented, with a dotted line to its page number.
+% A page of the contents list always ends between two sections, never inside one section's list.
+\newif\if@tocaftersection
+\renewcommand*\l@subsection[2]{%
+  \if@tocaftersection \global\@tocaftersectionfalse \nobreak \else \penalty 10000 \fi
+  \@dottedtocline{2}{1.5em}{1.5em}{#1}{#2}}
+\makeatother
+
+% A bold line that stands on its own, such as "How to do it".
+\newcommand{\pbhead}[1]{\par\medskip\noindent\textbf{#1}\par\nobreak}
+% Inline code and settings names.
+\newcommand{\code}[1]{\texttt{#1}}
+% The small language label on a code block.
+\newcommand{\codelabel}[1]{\par\needspace{5\baselineskip}\smallskip\noindent{\footnotesize\sffamily\color{black!55}#1}\par\nobreak\vspace{-0.4\baselineskip}}
+\fvset{fontsize=\small,frame=single,framesep=8pt,rulecolor=\color{black!20},breaklines=true}
+% A paragraph inside a drawn box.
+\newsavebox{\boxedparbox}
+\newenvironment{boxedpar}{\par\noindent\begin{lrbox}{\boxedparbox}\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}}
+  {\end{minipage}\end{lrbox}\fbox{\usebox{\boxedparbox}}\par}
+
+\begin{document}
+
+% ---- the title page ----------------------------------------------------------------------------------
+% To change what the title page says, change the words on the five lines marked below.
+\begin{titlepage}
+\raggedright
+\vspace*{0.20\textheight}
+{\fontsize{36}{42}\selectfont\bfseries Agent shutdown playbook\par}                          % the title
+\vspace{6pt}
+\rule{\linewidth}{0.8pt}\par
+\vspace{6pt}
+{\fontsize{15}{20}\selectfont Shutting down AI agents and verifying that the shutdown succeeded\par}   % the line under it
+\vspace{0.14\textheight}
+{\large Nishita Jain \textperiodcentered{} Mentors: Sam Boger, Ze Shen Chin\\[4pt]            % byline, line 1
+Singapore AI Safety Fellowship \textperiodcentered{} Research Manager: Jonathan Ng\par}       % byline, line 2
+\vfill
+Working draft, December 2026\par                                                              % status and date
+\end{titlepage}
+\setcounter{page}{2}   % the title page counts as page 1, so a printed page number is also the page of the PDF
+
+% ---- the contents page -------------------------------------------------------------------------------
+{\pdfbookmark[1]{\contentsname}{contents}\tableofcontents}   % every entry is a link to its page
+\clearpage
+\input{sections/03-about-this-playbook}
+\clearpage
+\input{sections/04-what-is-an-ai-agent}
+\clearpage
+\input{sections/05-shutdown-of-an-ai-agent}
+\clearpage
+\input{sections/06-methods-of-shutdown}
+\clearpage
+\input{sections/07-ask-the-model-to-stop}
+\clearpage
+\input{sections/08-control-model-inference}
+\clearpage
+\input{sections/09-controls-in-the-agent-software}
+\clearpage
+\input{sections/10-controls-at-the-operating-system-level}
+\clearpage
+\input{sections/11-controls-at-the-compute-platform-level}
+\clearpage
+\input{sections/12-controls-at-the-hardware-level}
+\clearpage
+\input{sections/13-controls-at-the-identity-and-access-level}
+\clearpage
+\input{sections/14-controls-at-the-network-level}
+\clearpage
+\input{sections/15-controls-at-the-services-the-agent-acts-on}
+\clearpage
+\input{sections/16-before-an-incident}
+\clearpage
+\input{sections/17-when-an-incident-occurs}
+\clearpage
+\input{sections/18-after-shutdown}
+
+\end{document}

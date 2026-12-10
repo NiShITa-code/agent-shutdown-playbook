@@ -1,0 +1,338 @@
+\section{Controls at the identity and access level}\label{sec:controls-at-the-identity-and-access-level}
+
+AI agents can use accounts, API keys or access tokens to complete their tasks. This section contains
+controls that you can use to withdraw that access either fully or for certain actions.
+
+Based on the service, these controls can include revoking credentials, changing permissions,
+preventing agents from obtaining further credentials or disabling accounts. They can stop certain
+activities rather than shutting down the whole system. But restricting access alone does not stop an
+agent's program or work that a service has already accepted.
+
+\subsection{How to identify the access you need to remove}
+
+Use the agent’s configuration or service logs to identify the access you need to remove to stop
+certain actions. This should also include the accounts or credentials the services and tools
+connected to the agent have.
+
+Record :
+
+\begin{enumerate}
+\item \textbf{What needs to be restricted:} What agent actions need to be stopped, where are they
+running, and what access should remain available after the stop.
+
+For example - A customer support agent is running on a company’s server and using an online store’s
+API key to check orders and issue refunds. If an agent starts giving incorrect refunds, the operator
+might want to stop it from issuing any further refunds but still allow it to check order status and
+answer customer questions. So the agent itself can continue running.
+\item \textbf{What authority is already available}: The permissions, credentials, sessions,
+application authorizations, and delegated access the account holds. Also include the ones that were
+created or changed during an affected run.
+\item \textbf{Who is performing the action that needs to be stopped}: The agent, its tools, and its
+workers may have different credentials or accounts. Check the receiver service’s logs to confirm
+which account performed the actions you need to stop.
+
+For example, AWS CloudTrail has information about the identity which is making the request; it also
+stores role-session details as well
+(\href{https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html}{AWS CloudTrail: userIdentity element})
+\end{enumerate}
+
+\textbf{Ways agents might obtain new access, such as} stored credentials, automatic token renewal,
+or access through other accounts.
+
+Find out if the agent has active sessions or has submitted tasks to other services.
+
+Find the people or organizations authorized to change the permissions.
+
+Find other applications, jobs or users that rely on the same account or credentials so that we don’t
+harm unrelated parties.
+
+\pbhead{Methods}
+
+\subsection{1. Remove permissions or deny access}
+
+This method can stop an agent from performing certain actions or accessing certain resources. You
+can remove the permissions that enable the action. Some systems also support explicit deny rules,
+which prevent the action from being carried out even if another policy would allow it.
+
+\pbhead{Who can use this method:}
+
+An admin or resource owner with the relevant permissions to alter them.
+
+\pbhead{How to do it:}
+
+Identify the identity and roles the agent can use to access resources.
+
+Find out the permissions the agent needs to perform the malicious action.
+
+Look at the permissions granted directly, those granted via groups or roles and those granted via
+resource policies.
+
+Remove the relevant permissions.
+
+You can apply an explicit deny if the action could still be performed with other permissions.
+
+Ensure the changes don't impact any other users or applications that may be using those permissions.
+
+\subsection{2. Revoke credentials}
+
+You can use this method to render existing credentials useless. The method varies depending on the
+credential type you want to target and may be called deactivation, deletion, password reset, key
+rotation, or revocation.
+
+For example, if an agent is using a GitHub personal access token to modify a repository and that
+token is later revoked, the agent will no longer be able to make further requests using those
+credentials, but it will continue running.
+
+\pbhead{Who can use this method:}
+
+Anyone who owns the credential, is an identity admin or service admin, and is
+authorized to revoke it can use this method.
+
+\pbhead{How to do it:}
+
+First, identify the credentials that need to be stopped. Then find the
+account and applications associated with them. Save a safe identifier or key ID rather than copying
+the secret into the incident record.
+
+Next, find a supported method whose scope matches the scope of access we want to terminate: a single
+credential, a group of related tokens, or all the tokens of an account. If you are rotating
+credentials, first make sure the old one is properly invalidated so the agent can't find its
+replacement. Then check and revoke any associated access tokens, refresh tokens, or credentials.
+
+Based on the type of credential you want to remove, here are some examples of how they can be
+removed:
+
+\begin{enumerate}
+\item \textbf{Passwords and keys:}
+\href{https://learn.microsoft.com/en-us/entra/identity/users/users-revoke-access}{Microsoft
+passwords and sessions},
+\href{https://docs.aws.amazon.com/IAM/latest/UserGuide/access-keys-admin-managed.html}{AWS access
+keys},
+\href{https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens\#deleting-a-personal-access-token}{GitHub
+personal access tokens}.
+\item \textbf{OAuth and Vault tokens:}
+\href{https://www.rfc-editor.org/rfc/rfc7009.html\#section-2.1}{OAuth revocation scope},
+\href{https://developer.okta.com/docs/guides/revoke-tokens/main/}{Okta},
+\href{https://developers.google.com/identity/protocols/oauth2/web-server\#tokenrevoke}{Google
+OAuth}, \href{https://developer.hashicorp.com/vault/docs/concepts/tokens}{Vault token types} and
+\href{https://developer.hashicorp.com/vault/docs/commands/token/revoke}{revocation modes}.
+\item \textbf{SSH and signed storage access:}
+\href{https://man.openbsd.org/sshd_config\#RevokedKeys}{OpenSSH revoked keys},
+\href{https://learn.microsoft.com/en-us/rest/api/storageservices/create-service-sas\#revoke-a-sas}{Azure
+service SAS} and
+\href{https://learn.microsoft.com/en-us/rest/api/storageservices/create-user-delegation-sas\#revoke-a-user-delegation-sas}{Azure
+user delegation SAS}.
+\end{enumerate}
+
+\pbhead{Points to consider:}
+
+\pbhead{Related credentials can still work.}
+
+A credential might have been used to obtain new credentials, and revoking the original one does not
+automatically invalidate those. Revoking a
+\href{https://docs.cloud.google.com/iam/docs/keys-disable-enable}{Google Cloud service-account key}
+does not revoke short-lived credentials issued previously using the revoked key. OAuth also allows
+provider-dependent handling of
+\href{https://www.rfc-editor.org/rfc/rfc7009.html\#section-2.1}{related access and refresh tokens}.
+Therefore, it’s advisable to check issued, exchanged, and refresh credentials separately to
+determine which ones are still active.
+
+\pbhead{Revocation is dependent on the validation behavior of the receiving service.}
+
+An issuer that records revocation cannot be certain that every receiving application will reject the
+credentials. AWS states that a revoked
+\href{https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html}{Amazon
+Cognito token} can pass through the independent library's signature and expiry checks.
+\href{https://firebase.google.com/docs/auth/admin/manage-sessions\#detect_id_token_revocation}{Firebase}
+notes that detecting a revoked ID token takes an explicit extra check. You need to check the behavior
+of the application in question and ensure that it is actually enforcing the desired restriction.
+
+\pbhead{Revocation might affect unrelated credentials.}
+
+Some systems don’t support revoking credentials individually. For example,
+\href{https://kubernetes.io/docs/concepts/security/hardening-guide/authentication-mechanisms/}{Kubernetes
+client certificates} cannot be revoked individually. Its documentation mentions
+certificate-authority re-keying, which can affect other users and components and lead to
+availability issues. The credential configuration can also determine the scope of revocations. For
+example,
+\href{https://learn.microsoft.com/en-us/rest/api/storageservices/create-service-sas\#revoke-a-sas}{Azure
+Storage service SAS} related to a stored access policy can be revoked through that policy. But an ad
+hoc service SAS can not be revoked individually before it expires. Instead, you have to regenerate
+the account key you use to sign it. This can also invalidate other credentials signed with that key
+and disrupt unrelated applications using it.
+\href{https://learn.microsoft.com/en-us/rest/api/storageservices/create-user-delegation-sas\#revoke-a-user-delegation-sas}{User
+delegation SAS} has different revocation controls. Therefore, always check the scope of the
+revocation so you don’t harm unrelated activities.
+
+\pbhead{How to verify:}
+
+\begin{enumerate}[label=\textbf{\arabic*.}]
+\item \textbf{Confirm the target and operation.} Record the credential identifier, associated account
+or application, operator, intervention time, requested scope and provider response. Use safe
+identifiers rather than placing usable secrets in the incident record.
+\item \textbf{Enforce at the receiving service.} Check the supported administrative status mechanisms,
+deployed validation settings, and relevant authorization records. Where authorized and safe, carry
+out a controlled request using the affected credential against a protected test resource.
+
+For that test, ensure that automatic refresh or substitution of another credential doesn't happen.
+You need to establish that the request was rejected as a result of the intended restriction (i.e.
+the access path is blocked) rather than the service being unavailable, the resource missing, or the
+test being incorrectly set up. A single rejection is sufficient to support a conclusion about the
+tested access path at that time; it doesn't need to be every service and every credential.
+\item \textbf{Check the remaining access separately.} Review the associated credentials, other relevant
+identities, renewal paths, and fresh sign-in paths. Don't create uncontrolled replacement
+credentials to see if you can still issue them.
+\item \textbf{Record the conclusion and its limitations.} State precisely which credentials and
+services are covered by the evidence. If the issuer-side operation was successful but receiving
+service enforcement cannot be established, then record ``\textbf{revocation succeeded; enforcement
+at this service remains unknown''.} Assign any unresolved access paths to the individual who is
+in a position to investigate or restrict them.
+\end{enumerate}
+
+\subsection{3. Block further supply of credentials}
+
+This method prevents agents, their tools, and workers from obtaining new credentials or reactivating
+existing ones. It operates at the source (for instance, a credential provider or secret store).
+
+\pbhead{Who can use this method:}
+
+Someone authorized to manage access to the credential sources. Could be a platform admin, cloud
+admin, secret store admin or identity admin.
+
+\pbhead{How to do it:}
+
+Find the credential source, the identity that's requesting the credentials, the recipient and what
+services the credentials allow access to. Also review the automatic sources and the manually
+configured secrets.
+
+Find all ways an agent and its workers can get credentials. Don't just look for API keys and
+passwords. Include any credentials that are automatically provided by the software or the
+environment.
+
+Change the settings that allow agents or workers to retrieve stored credentials, renew existing
+ones, and request new ones.
+
+Check if they can undo restrictions, create another credential or use a different account.
+
+\pbhead{Points to consider:}
+
+\pbhead{Credential supply can occur via other means or other identities.}
+
+Blocking one source doesn't mean the workload can't get the credentials. It could use a different
+identity, or the credentials could be automatically supplied by the SDK or runtime.
+
+For example,
+\href{https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html}{AWS SDK
+credential providers} can obtain credentials from configuration files, external processes, container
+providers or EC2 instance metadata, and can renew credentials automatically.
+
+Therefore, we must investigate the credential requests made by each relevant component separately
+and ensure that the workload cannot obtain credentials through other identities or by changing
+permissions.
+
+\pbhead{A configuration change does not mean credential supply has stopped.}
+
+Restrictions take time to take effect. AWS, for instance, states that
+\href{https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-ec2_instance-profiles.html}{removing
+a role from an EC2 instance profile} can take up to an hour to take effect, and they recommend
+replacing the instance profile when you're changing permissions. That's important if your shutdown
+is time-sensitive.
+
+When you verify the restriction, make sure the workload tries to obtain the credential from the
+source again and that any credentials already stored in memory, on disk, or in the SDK cache do not
+cause an issue.
+
+\pbhead{How to verify:}
+
+Check that the changes you've made have actually taken effect. Identify which workloads are affected
+and whether any other workloads unrelated to the one you were working on also used that source.
+
+Test the blocked operation using the identity of the workload that is affected (do this safely).
+Ensure the test doesn't use a cached credential or account.
+
+For example, after you've restricted access to AWS Secrets Manager, you should check that the
+workload in question can no longer call \code{GetSecretValue}. You'll be able to see those requests in
+CloudTrail. Don't expose passwords or tokens during testing. If you can't test directly, then have a
+look at the relevant config and logs.
+
+\subsection{4. Disable an account or identity}
+
+You can use this method to disable an agent's account or identity, used to access services or
+resources. The effect depends on the platform, it may prevent new sign-ins, or stop credential
+issuance or invalidate existing access. Some platforms also allow account owners or other designated
+users to disable identities.
+
+\pbhead{How to do it:}
+
+\begin{enumerate}
+\item Find your agent’s account. Note down its unique identifier, organization, tenant or project.
+\item Check if other applications or agents also share the same account.
+\item Use the controls given by the identity provider to disable the account.
+\end{enumerate}
+
+\pbhead{Points to consider:}
+
+\begin{itemize}
+\item \textbf{Google Cloud service accounts:} Disabling a service account rejects its existing
+access tokens and prevents new ones from being issued. However, if the account is re-enabled,
+previously issued tokens can be accepted again. See
+\href{https://cloud.google.com/iam/docs/reference/rest/v1/projects.serviceAccounts/disable}{Google
+Cloud: Disable a service account}.
+\item \textbf{Microsoft Entra user accounts:} Disabling an account blocks new sign-ins, but
+previously issued access tokens can continue to work until they expire. Microsoft recommends
+revoking sessions separately. Applications may also maintain their own sessions, which must be ended
+at the application. See
+\href{https://learn.microsoft.com/en-us/entra/identity/users/users-revoke-access}{Microsoft Entra:
+Revoke user access}.
+\item \textbf{Microsoft Entra agent identities:} Administrators can disable individual agent
+identities. Owners and sponsors can also disable them through the My Account portal. Disabling an
+agent identity blueprint blocks any existing identities created from it previously and prevents new
+ones from being created. Check the impact on other agents before disabling a shared blueprint. See
+\href{https://learn.microsoft.com/en-us/entra/agent-id/manage-agent-identities-admin}{Microsoft
+Entra: Manage agent identities}.
+\item \textbf{Kubernetes:} Ordinary users do not have account objects that can be disabled through
+the Kubernetes API. ServiceAccounts exist, but they have no general disable setting. Restrict access
+through the authentication source, credentials or permissions instead. See
+\href{https://kubernetes.io/docs/reference/access-authn-authz/authentication/}{Kubernetes
+authentication}.
+\end{itemize}
+
+\pbhead{How to verify:}
+
+Confirm that the intended account is marked as disabled at the identity provider. Test that new
+sign-ins or credential requests are rejected. Check whether credentials and sessions issued before
+the change still permit access. Use the credential revocation and session termination methods if
+they remain valid. Review relevant logs to look for any successful requests after the change.
+
+\subsection{5. Disable the credentials agents use to access the model}
+
+Turn off the API key or other credentials the agent uses to access the model. After access is
+restricted, the agent will not be able to make any new requests to the model.
+
+\pbhead{Who can use this method:}
+
+The agent owner (if they have permission to manage the credentials
+their agent uses) and service providers (to invalidate the credentials on their side).
+
+\pbhead{How to do it:}
+
+First, find the service and credentials the agent is using to access the model. The agent might be
+using the model provider itself or a gateway like OpenRouter. Also, check whether other applications
+or agents use the credentials to make sure you don't disrupt unrelated activities when you disable
+them. Then you can restrict the credentials either by removing them from the agent's configuration,
+environment variables, or secret store, or by using the model provider’s API key management page to
+disable or revoke the affected key. When you restrict the key on your side, check whether running
+processes have a copy or can access credentials in other ways. Also, removing the credentials
+locally will not invalidate them from the service side. Therefore, using the model's service is
+safer because it prevents a disabled or revoked key from being used, even if the agent still holds a
+copy.
+
+\pbhead{Examples:}
+
+Claude Platform: Open \href{https://platform.claude.com/settings/keys}{the API Keys} in the Claude
+Console and disable the affected key.
+
+OpenAI: Open the \href{https://platform.openai.com/api-keys}{API Keys dashboard} and delete the
+affected key.
+
+OpenRouter: \href{https://openrouter.ai/workspaces/default/keys}{API keys}

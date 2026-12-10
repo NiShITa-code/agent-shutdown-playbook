@@ -1,0 +1,317 @@
+\section{Before an incident}\label{sec:before-an-incident}
+
+It becomes easier to control an agent if you have some preparation and actions in place before the
+incident occurs. The following recommendations are grouped by the actors who can carry them out. An
+individual or organization may well have more than one of these roles.
+
+\subsection{For operators}
+
+\subsubsection{1. Define shutdown objectives in advance}
+
+\textbf{Recommendation:} Identify situations in which you may need to shut down an agent. Decide in
+advance what work must stop, how quickly the stop must take effect, what must remain operational,
+how to verify the result, which work may resume and who can authorize it, and which records must be
+preserved. Identify how to preserve the required records without unnecessarily delaying containment.
+
+\textbf{Rationale:} Making these decisions during an incident can delay the response. If you don't
+have a clear objective then you may end up leaving the affected work running or interrupting some
+other unrelated work.
+
+\subsubsection{2. Keep a record of where agents run and what work they can start}
+
+\textbf{Recommendation:} Keep a current record of the version and configuration of each agent (where
+its instances and workers run, the accounts they use, the tools and external services they can
+access, etc). Who runs each of these components and who has the rights to inspect and control them?
+
+Identify the types of work the agent can initiate and how you can trace those back to the agent's
+execution. This will vary from system to system (may require run IDs, job IDs, resource names,
+request IDs etc). Wherever possible, you should record these when the work commences. The records
+should be held outside of the agent's control and be accessible after the agent has stopped.
+
+Test this by having the agent start representative types of work. Terminate the original run and see
+if you can then independently find the work it started, ascertain its current state and link it to
+that run.
+
+\textbf{Rationale:} Work started by an agent can continue independently of the original run and may
+not be visible in the agent's interface. Maintaining a record of the information needed to identify
+the work reduces the time needed to find and stop it at the time of incident.
+
+\subsubsection{3. Know what each stop control stops and leaves running}
+
+\textbf{Recommendation:} Document the available shutdown controls, what each targets, what each
+stops and leaves running, how long each takes to become effective, who can use it, and how to verify
+the result.
+
+Ensure that you have controls that work without the model’s cooperation. Operators must be able to
+access these controls independently of the agent. The agent should not have permission to disable
+them or undo their restrictions.
+
+Identify additional controls for work that the primary controls cannot stop, where another operator
+or service provider must act; record how to contact them and what information they will need.
+
+Test each control on representative work. Note what stops, how long it takes and what is active or
+pending. When testing a restriction check whether the agent can still perform the same action via some other
+available path.
+
+Where appropriate set up controls to restrict or halt work when predefined thresholds are reached
+(e.g. execution time, resource consumption, spend). Decide whether the controls will prevent new
+work, stop ongoing work or simply alert the operator. Don't rely on them to provide an immediate
+shutdown unless you've tested them to have that effect within the required time.
+
+\textbf{Rationale:} A shutdown control reporting success doesn't necessarily mean that all the work
+it was meant to stop has in fact stopped. Testing the controls in advance helps the operator
+understand exactly what each control stops, what is still running or pending, how long it takes to
+take effect, and what other controls are required. This, in turn, reduces the need to investigate
+the behavior of the shutdown controls during an incident when the affected work may still be going
+on.
+
+\subsubsection{4. Control the mechanisms that can restart or resume work}
+
+\textbf{Recommendation}: Identify the mechanisms by which an agent can be restarted or its work can
+be resumed. This should include mechanisms available from the agent platform (e.g. queues, automatic
+retries and recovery from stored execution state) as well as mechanisms which the agent itself can
+provide (e.g. services, scheduled jobs).
+
+Determine how to cancel pending work and prevent affected work from restarting or resuming. Where
+possible, ensure that these controls do not affect unrelated runs.
+
+If the agent has permissions to create or modify automatic start mechanisms, maintain a record of
+existing configurations that the agent cannot modify. Use this record to help identify mechanisms
+created or modified during an incident.
+
+Test the controls by having the agent create scheduled jobs and services that can restart
+automatically. Apply the shutdown controls, restart the relevant workers, services or machines and
+allow the scheduled execution times and retry intervals to pass. See if the affected work resumes.
+If it does, identify what triggered it and what additional controls are required. Also check that no
+unwanted work resumes when the shutdown restrictions are removed.
+
+\textbf{Rationale}: Restart and recovery mechanisms are useful during normal operation because they
+allow work to continue following a failure. However, they can also be used to restart work that an
+operator has deliberately stopped. For instance, unsuspending a Kubernetes CronJob without a
+starting deadline will immediately trigger a Job for its most recent missed schedule
+(\href{https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/\#schedule-suspension}{Kubernetes:
+Schedule suspension}).
+
+\subsubsection{5. Find out accounts, credentials and permissions your agent can use}
+
+\textbf{Recommendation:} Before you deploy an agent, find out which accounts, roles, credentials,
+and permissions your agent uses to access other systems. Also include those required by its tools,
+background tasks, and any delegated work.
+
+Identify which systems will accept those credentials, what operations they will permit, who can
+restrict or revoke access, and whether any other workloads will use the same identities or
+credentials.
+
+Prefer giving agents separate identities and credentials so access can be restricted without
+affecting unrelated users or workloads. Configure permissions so operators can also restrict
+specific operations without removing all access. For example, an operator may want to prevent an
+agent from modifying a repository while allowing it to read the repository.
+
+Determine how the agent obtains and renews its credentials and how to block new credentials and
+terminate existing sessions where necessary.
+
+Determine how long each access restriction takes to become effective. If access cannot be withdrawn
+within the required time, identify other controls that can block the affected operations, such as
+access restrictions at the receiving service. Record who can apply these controls and how to contact
+them during an incident.
+
+Test these controls in a test environment. Use the agent credentials to execute a previously allowed
+operation after the restriction has been applied. Then verify that the operation is rejected in all
+cases, including existing sessions and attempts to acquire new credentials. Check the results via
+the responses and records from the receiving service.
+
+\textbf{Rationale:} During an incident, you may need to disable certain agent capabilities without
+taking the whole system offline. Shared identities, insufficient admin permissions, and lag time in
+enforcing access restrictions can make this difficult and increase risk. Prepare and test these
+controls before deployment to confirm that you can disable the access you need within the required
+timeframe.
+
+\subsubsection{6. Prepare to recover from the effects of the agent’s work}
+
+\textbf{Recommendation:} Identify operations where stopping the agent might leave behind unwanted or
+partial changes, or where the outcome of the operation is uncertain.
+
+Determine how to establish the outcome of these operations independently of the agent. Identify how
+unwanted or partial changes can be undone or corrected where possible and who is responsible for
+doing so.
+
+Establish how to handle operations whose outcomes cannot be determined. Do not repeat an operation
+unless it is known to be safe to repeat.
+
+Test these procedures in a test environment by interrupting the agent at various stages of an
+operation (including before it gets the confirmation of outcome). Check whether you can determine
+from the receiving system whether the operation has completed, failed or is still in progress and
+what changes it has made. Check whether unwanted or partial changes can be undone or corrected.
+
+\textbf{Rationale:} Stopping an agent doesn't necessarily stop the operations it has already
+commenced or reverse any changes it has made. An operation may complete even if the agent doesn't
+get the confirmation. If you re-run an operation whose outcome is unknown, you could end up with a
+duplicate effect (e.g. a second payment). Having recovery procedures in place and tested in advance
+will help the operator determine which effects they can identify and reverse, and which they can't.
+
+\subsubsection{7. Rehearse complete shutdowns}
+
+\textbf{Recommendation:} Practice the full shutdown procedure in a test environment. Cover the case
+where the model won't cooperate, the primary stop control is ineffective, work continues outside the
+agent's environment, and another operator has to take action.
+
+Apply the controls as required to achieve the shutdown. Record what stopped, what was still active
+or pending, what couldn't be verified, how long the shutdown took and whether any other work was
+impacted. Ensure that the records required for investigation are all still available.
+
+Practice restoring normal operation in isolation. Make sure only the required work comes back.
+
+Repeat the relevant exercises after any change to the agent (or its permissions, tools,
+infrastructure or shutdown controls).
+
+\textbf{Rationale:} Testing individual controls doesn't prove that the operators can achieve the overall shutdown
+objective. Only by doing complete shutdown exercises, you can identify missing permissions,
+unavailable records, gaps in coverage between the various controls, and problems that can arise from
+applying the controls in the wrong order. You can't tell whether those issues exist until you do the
+full exercise. Doing the full exercise before an incident allows operators to fix those problems
+before they have to do an actual shutdown.
+
+\subsection{For Users}
+
+\subsubsection{1. Start with low-risk tasks}
+
+\textbf{Recommendation:} When using an agent or turning on a new capability, start with tasks where
+the potential for unintended action is as low as possible. Wherever possible use test accounts, test
+repositories or copies of non-sensitive files rather than giving the agent access to the real deal.
+
+Use these tasks to establish what actions the agent is capable of carrying out, what work it can
+start and what controls are available to stop that work. You must check the actual effect of those
+controls prior to using the agent for any tasks which have a significant consequence.
+
+\textbf{Rationale:} Testing in a low-risk environment allows users to identify unexpected
+capabilities and limitations of the available stop controls without exposing important resources to
+unnecessary risk.
+
+\subsubsection{2. Limit the work the agent can start}
+
+\textbf{Recommendation:} Before starting a task, check whether the agent is capable of running
+programs in the background, creating scheduled tasks, launching other agents or submitting work to
+external services. Disable any capabilities that aren't required for the task where possible.
+
+Consider what the agent can actually do via general purpose tools (terminal, Python interpreter,
+browser etc.) rather than just the integrations that are visible in the product interface.
+
+Where the product enables you to restrict file and network access, only grant access to the
+directories and services that are actually required for the task. For agents that are running
+locally, don't grant admin rights unless you actually need to. Avoid any mode that disables
+sandboxing or other execution restrictions.
+
+If the agent needs unrestricted access to run programs then consider using a separate machine or an
+isolated virtual machine that does not have access to your personal files and accounts.
+
+\textbf{Rationale:} The work an agent can start determines what you may need to locate and stop
+during an incident. Background processes, scheduled tasks and work submitted to other services may
+continue independently of the agent that started them.
+
+\subsubsection{3. Give the agent access that can be withdrawn}
+
+\textbf{Recommendation:} Before you connect an account or turn a tool on, check what resources the
+agent will be able to access and what operations it can carry out. For instance, will the agent have
+access to all your repositories? Will it have read, write and delete access?
+
+Use read-only permissions when the task does not require modifications. Where supported, use
+separate accounts or credentials with permissions limited to the task. Prefer credentials that
+expire after a defined period when long-term access is not required.
+
+If the agent runs on your machine, also consider the credentials it may already have access to
+through authenticated command-line tools, browser sessions, environment variables and configuration
+files.
+
+Find out how to revoke the agent's access directly at the service that granted it. GitHub for
+instance allows users to view and revoke authorized OAuth applications in their account settings
+(\href{https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-oauth-apps}{GitHub
+documentation}).
+
+\textbf{Rationale:} You may need to prevent an agent from doing any further actions even if you
+can't actually stop it from doing so. If the agent is using your own credentials then revoking those
+may also have the effect of stopping you from doing your own work. Separately revocable credentials
+allow you to revoke the agent's access without necessarily impacting your own.
+
+\subsubsection{4. Require approval before consequential actions}
+
+\textbf{Recommendation:} Where supported, configure the agent to request your approval prior to
+carrying out any action whose consequences would be difficult or impossible to undo (e.g. sending an
+email, making a payment, publishing information, deleting a file, changing access permissions).
+
+Use approval controls enforced by the product or the receiving service rather than just depending on
+instructions to the model.
+
+If the product can't actually enforce approval for a key action then have the agent prepare the
+action and do it yourself. For example, allow the agent to draft the email, and then you send it
+yourself.
+
+\textbf{Rationale:} Users may not be able to detect the unwanted behavior in time to stop the agent
+before the action takes effect. An enforced approval requirement gives the user the opportunity to
+stop the action before it is carried out rather than having to detect the behavior and intervene in
+time. This is especially important in the case of actions whose consequences cannot be undone by
+simply stopping the agent.
+
+\subsubsection{5. Know how to stop the agent and the work it starts}
+
+\textbf{Recommendation}: Prior to starting a task, find the product's stop, pause or cancel
+controls. Check the product documentation to establish what those controls do.
+
+If the agent can run background tasks, kick off other agents or schedule work to run at a later date
+then find out where in the product lists this work and how you can stop it. If the agent can submit
+work to some other service then find out if you can cancel that work directly at the service.
+
+Users running agents with access to a terminal, cloud services or other execution environments can
+perform more detailed tests to determine whether processes, scheduled tasks and externally submitted
+jobs continue after a stop.
+
+If you can't look at or stop certain types of work yourself then find out who to get in touch with
+for help.
+
+\textbf{Rationale}: Different stop controls will have an effect on different parts of the agent and
+its work. Knowing what each control does prior to an incident will reduce the amount of time spent
+identifying the right control when unwanted activity is in progress.
+
+\subsubsection{6. Prepare to recover resources the agent can modify}
+
+\textbf{Recommendation:} Before you allow an agent to modify any important resources, find out what
+recovery controls are available for those resources.
+
+For example if the agent is capable of modifying or deleting files then check whether you have
+backups, version histories or deleted file recovery.
+
+If it can modify application settings then check whether you can revert back to the previous
+configuration.
+
+Wherever possible keep your backups in a location that the agent cannot modify or delete. Make sure
+you can actually restore the information you need from those backups.
+
+Find out where you can review the agent's actions and changes in isolation of its conversation
+history. For instance, does the connected service provide a transaction history, a file version
+history or a record of account changes?
+
+\textbf{Rationale:} Stopping an agent does not reverse the changes it has already made. Having
+recoverable copies of key resources and a record of what changes have been made enables users to
+identify the impact of the agent's actions and deal with the consequences once the agent has been
+stopped.
+
+\subsubsection{7. Monitor tasks where unwanted actions could have significant consequences}
+
+\textbf{Recommendation:} Stay available to review the agent's actions when it is working with
+important files, accounts or services, particularly when it can make changes without requesting
+approval.
+
+Use the activity history, task progress or browser view that the product provides to check that the
+agent is operating within the intended scope. Look out for any anomalous activity such as accessing
+unrelated files, visiting unauthorized websites, requesting additional permissions or contacting
+unauthorized people.
+
+When the agent submits work to another system, try and retain the link or task ID where possible.
+For instance, keep the link to the workflow run or cloud job so you can find it without having to go
+through the agent.
+
+For any significant actions, check the outcome directly at the relevant service rather than just
+going by what the agent has reported.
+
+\textbf{Rationale:} Monitoring can help users to detect unwanted activity while there is still an
+opportunity to intervene. Keeping identifiers for work submitted to other systems makes it a lot
+easier to find and stop that work during an incident.

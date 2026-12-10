@@ -1,0 +1,360 @@
+\section{Controls at the network level}\label{sec:controls-at-the-network-level}
+
+\subsection{1. Restrict incoming and outgoing network traffic}
+
+Firewalls and other network security controls can allow or deny traffic based on properties such as
+source and destination IP addresses, ports, and protocols. This can be done at the machine running
+the agent, in the network itself or at the receiving system. You can prevent the agent from
+communicating with certain systems or networks. For instance, block the agent from talking to a
+remote model, external tools or other agents. You can also use the firewall to block incoming
+connections that would deliver a new task to the agent.
+
+\pbhead{Who can use this method:}
+
+Administrators who have permission to configure host or network firewalls, cloud network security
+groups, network access control lists (ACLs), workload network policies or endpoint security
+software. Administrators at receiving services can also restrict traffic from the agent.
+
+\pbhead{How to do it:}
+
+\begin{enumerate}
+\item Identify the machines or workloads where the agent and its tools are running. Retrieve
+their network interfaces, IP addresses and network attachments. Use active connection listings,
+firewall logs and network flow records to identify the systems with which they communicate.
+
+Identify where you can put restrictions on these communication paths. A firewall at the edge of a
+network for instance may not be able to control the traffic between the workloads inside that
+network.
+\item Depending on what needs to stop, you can configure the following restrictions:
+\begin{itemize}
+\item \textbf{Block outgoing traffic to the specified destinations.} Block traffic to
+the destination IP addresses, address ranges, ports or protocols used by the affected services.
+\item \textbf{Block incoming traffic.} Block connections from systems which submit
+tasks, instructions or data to the agent.
+\item \textbf{Block traffic between workloads.} Restrict communication between the
+impacted containers, machines or other workloads within the same network.
+\item \textbf{Block traffic at the receiving system.} If you control the receiving
+system but not the agent’s network, block traffic from the agent’s source IP addresses. Use the
+source addresses observed at the receiving system, as network address translation (NAT) or proxies
+may change them. Check whether other workloads share these addresses.
+\item \textbf{Restrict traffic to an allowlist.} Deny all traffic by default and only
+allow the traffic that needs to be there (e.g. the traffic required for incident response).
+\item \textbf{Block all inbound and outbound traffic.} Remove or override all rules
+which allow traffic through the affected enforcement point.
+\end{itemize}
+\end{enumerate}
+
+\pbhead{Using endpoint security software}
+
+Some endpoint security products enable an admin to isolate a machine remotely. You can check what
+network connections are still available during the isolation, when the isolation takes effect and
+whether it automatically expires.
+
+For example Microsoft Defender for Endpoint maintains its management connection during isolation, it
+will attempt to re-initiate the isolation request for up to three days if the machine is offline and
+will automatically un-isolate after seven days
+(\href{https://learn.microsoft.com/en-us/defender-endpoint/respond-machine-alerts\#isolate-devices-from-the-network}{Microsoft
+Defender for Endpoint: Isolate devices from the network})
+
+\pbhead{Using DNS filtering}
+
+If the agent is using a DNS resolver that you control then configure that resolver to block queries
+for the affected domain names.
+
+This stops domain name resolution via that resolver but doesn't stop the agent connecting to the
+corresponding IP addresses. The agent may already have those IPs or may pick them up via another
+resolver. If communication with those destinations needs to be stopped, then use network traffic
+filtering.
+
+\pbhead{Points to consider:}
+
+\textbf{Other rules may still allow the traffic.} Check all rules that apply to the affected
+workload and how the system combines them. In some systems, adding a restrictive policy does not
+override an existing policy that permits traffic. Also, check that the component responsible for
+enforcing the policies is active.
+
+For example, Kubernetes NetworkPolicies combine the traffic permitted by applicable policies. They
+have no effect unless the cluster’s network plugin supports them
+(\href{https://kubernetes.io/docs/concepts/services-networking/network-policies/\#the-two-sorts-of-pod-isolation}{Kubernetes:
+Network Policies}).
+
+\textbf{Existing connections may continue to work.} Some of the network controls will have a memory
+of the connections that were previously established and will therefore continue to allow that
+traffic even after the rules have changed. Check that the restriction is having an effect on both
+new and existing connections. If the existing connections are still working, then these should be
+interrupted separately (see Method 5).
+
+For example, AWS security groups can continue to allow traffic over the tracked connections even
+after a rule has changed, whereas AWS network ACLs can block traffic over those same connections
+(\href{https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/security-group-connection-tracking.html}{AWS:
+Security group connection tracking}).
+
+\textbf{Some services may remain accessible}. Some network controls exclude certain traffic from
+their rules, even when they are configured to block all traffic. Check which traffic the control
+does not filter.
+
+For example, AWS network ACLs cannot block traffic to the EC2 Instance Metadata Service. Programs
+running on an EC2 instance can use this service to obtain temporary credentials if an IAM role is
+attached to the instance
+(\href{https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html\#nacl-limitations}{AWS:
+Network ACL limitations},
+\href{https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-security-credentials.html}{Retrieving
+security credentials from instance metadata}).
+
+\pbhead{How to verify:}
+
+\begin{enumerate}
+\item Check the deployed firewall rules and network policies. Make sure they cover the machines or
+workloads that are running the agent and block traffic in the required direction (incoming, outgoing
+or both).
+\item Try to connect to the restricted destinations using the same network interfaces, protocols,
+ports and network permissions as the agent. For incoming traffic restrictions, try the connections
+from the affected source networks. Check the firewall logs or rule counters to confirm that the
+restriction actually did block the test traffic. A failed connection on its own doesn't prove the
+restriction caused the failure.
+\item Check whether connections established before the restrictions can still carry data. If
+possible, send a benign request over an existing connection, or review the packet captures at the
+receiving end.
+\item Check whether the restricted destinations can still be reached via other network interfaces (IPv4
+or IPv6), via private network connections, or via any of the permitted proxies. Check each of these
+paths separately.
+\item If you used endpoint security software, confirm that the isolation has been applied to the
+device and is not pending. If you used DNS filtering, then confirm that the resolver is blocking the
+relevant domain names. Also check whether the affected services are still reachable via their IP
+addresses.
+\end{enumerate}
+
+Check the network logs for any traffic that should have been blocked after implementing the
+restrictions. Note any communication paths or existing connections that you can't confirm.
+
+Don't rely on the absence of traffic in the network logs as evidence that communication has been
+blocked. The agent may not have tried to communicate during the period under observation. The
+network logs may be incomplete and may not capture all traffic
+(\href{https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html}{AWS: Flow log
+limitations}).
+
+\subsection{2. Block requests at proxies and gateways}
+
+Some proxies and gateways are capable of inspecting the request prior to forwarding it on to the
+service. Rules can be set up to reject certain requests without necessarily blocking access to the
+service altogether. You can block the agent completely from making any requests via the gateway or
+you can restrict certain operations.
+
+\pbhead{Who can use this method:}
+
+Administrators who can configure request handling rules at the
+proxies, API gateways, web application firewalls (WAFs) or service mesh proxies used by the agent.
+
+\pbhead{How to do it:}
+
+Identify the gateways that the agent is using to talk to the affected services. Look at the request
+logs to see which API endpoints and operations the agent is using.
+
+If any other applications are also using the same gateway, you need to determine how the gateway
+will identify requests from the agent. It may use the source address, authenticated client identity,
+or workload identity.
+
+Configure the gateway to reject the affected requests before forwarding them on to the service. The
+basis for the restriction will be what the gateway can inspect.
+
+\begin{itemize}[label=-]
+\item The identity or origin of the request.
+\item The destination hostname.
+\item The HTTP method and the URL path.
+\item The request contents (operation names and parameters).
+\end{itemize}
+
+For example, if a service has separate API endpoints for creating the job and then retrieving the
+job status, the gateway can block requests to the endpoint that creates the job and allow requests
+to the other endpoint.
+
+\pbhead{Points to consider:}
+
+\textbf{The gateway may not be able to tell the difference between operations.} A service might be
+using the same API endpoint for a number of different operations (e.g. one to retrieve information
+and one to make a change). In that scenario it may be necessary for the gateway to look at the
+contents of the request in order to block one operation and allow another.
+
+For example an MCP server using Streamable HTTP would receive both the request to list the available
+tools and the request to actually execute the tools at the same endpoint
+(\href{https://modelcontextprotocol.io/specification/2025-11-25/basic/transports\#streamable-http}{MCP:
+Streamable HTTP}).
+
+\textbf{Encryption could mean the gateway can't inspect the requests at all.} If it's just going to
+forward the encrypted traffic without decrypting it then it won't be able to see what's in the
+requests. In that situation you may end up having to block access to the whole service rather than
+just the individual operations.
+
+\textbf{The gateway may not be inspecting every message.} The gateway may inspect the request used
+to establish the connection, and not the subsequent messages sent over that connection. Changing the
+rules may therefore simply allow the agent to continue to send messages over the existing
+connections. If it is necessary to stop the agent from sending messages, then the connections need
+to be terminated individually (see Method 5). For example Cloudflare's WAF looks at the request that
+sets up the WebSocket connection, but doesn't inspect the messages that get sent over it
+(\href{https://developers.cloudflare.com/network/websockets/\#compatibility-notes}{Cloudflare:
+WebSockets}).
+
+\subsection{3. Remove or disable network routes}
+
+Routing tables determine where network traffic is sent based on the destination IP address and in
+some systems, other properties of the traffic. By changing these tables, administrators can prevent
+traffic from reaching specified destinations.
+
+You can prevent the agent from talking to any systems by removing access to the affected routes. For
+instance you could remove access to a private network which contains model servers, databases and
+remote execution environments etc without disconnecting the agent from its own network.
+
+\pbhead{Who can use this method:}
+
+Administrators who can manage routing tables, routers, virtual networks or connections between
+networks.
+
+\pbhead{How to do it:}
+
+Identify the destination IP addresses or address ranges that the agent should no longer be able to
+reach. Find the routing tables that determine how traffic from the agent's execution environment
+reaches these destinations.
+
+Depending on the network configuration, you can:
+
+\begin{itemize}
+\item \textbf{Remove the routes.} Delete the routing entries which send traffic to the affected
+destinations.
+\item \textbf{Configure blackhole routes.} Configure routes that discard traffic sent to specified
+IP addresses or address ranges instead of forwarding it.
+\item \textbf{Disable connections between networks.} Remove or disable any VPN connections, network
+peering connections or other connections that provide access to the affected networks.
+\item \textbf{Disable automatic route distribution.} If the routes are being learned from other
+routers or network controllers, alter their configuration to stop the affected routes from being
+added again.
+\end{itemize}
+
+\pbhead{Points to consider:}
+
+\textbf{Removing a route may cause another route to be used.} Your routing table can have several
+routes for the same destination. Removing one may result in traffic being routed via another (e.g. a
+backup route or the default route). Check which route the system will use after the change
+(\href{https://docs.aws.amazon.com/vpc/latest/userguide/route-tables-priority.html}{AWS: Route
+priority}).
+
+\textbf{Some communication may not actually pass through the affected router.} Systems on the same
+local network may be able to communicate directly with each other without going through the router
+whose configuration you've changed. Use traffic filtering (Method 1) to block these connections.
+
+\textbf{Routes can be added automatically.} Network devices can learn routes from other routers, and
+network controllers can restore routes from their configuration. Removing a routing entry without
+changing the configuration responsible for it may only temporarily remove access.
+
+\pbhead{How to verify:}
+
+\begin{enumerate}
+\item For each affected destination, perform a route lookup. This shows which route the system would
+use to send traffic to that destination. Make sure that either there is no usable route or that the
+route selected would drop the traffic. Do the lookup at the machine or network device where the
+routing restriction was applied.
+\item Try to establish connections to the affected destinations from the agent's execution
+environment. A route lookup at one device doesn't prove that all paths to that destination have been
+blocked.
+\item If the routes are being distributed automatically, then check the routing tables again once
+the routing system has processed the changes. Make sure the removed routes haven't returned and that
+no backup route provides access to the affected destinations.
+\end{enumerate}
+
+On Linux, \code{ip route get <destination-IP>} shows the route selected by the operating system
+without sending traffic to the destination
+(\href{https://man7.org/linux/man-pages/man8/ip-route.8.html}{Linux: ip-route(8)}).
+
+\subsection{4. Disconnect the execution environment from networks}
+
+A machine, virtual machine or container can connect to one or more networks through physical or
+virtual network interfaces. This method disables or removes these network connections rather than
+restricting the traffic that passes through them. You can prevent the agent from sending and
+receiving traffic via the disabled or removed network connections. The agent can still run code
+locally and communicate via other network connections which are still available.
+
+\pbhead{Who can use this method:}
+
+Administrators who
+manage network interfaces, container networks, virtual machine networks, network switches or
+wireless networks can use this method.
+
+\pbhead{How to do it:}
+
+Find the machines (physical machines, VMs and containers) that are running the agent and its tools.
+List their network interfaces and the networks they're connected to.
+
+Depending on the environment, you can:
+
+\begin{itemize}
+\item \textbf{Disable network interfaces.} Use the operating system or platform controls to disable
+the Ethernet, Wi-Fi or virtual network interfaces that connect the environment to the affected
+networks.
+\item \textbf{Disconnect the containers or virtual machines from their networks.} Use the platform’s
+controls to remove their network attachments. For example, in Docker, an admin can disconnect a
+running container from a network without stopping it
+(\href{https://docs.docker.com/reference/cli/docker/network/disconnect/}{Docker: Network
+disconnect}).
+\item \textbf{Disable the network switch ports.} Identify the switch ports the machine uses to
+connect to the wired network. Disable those ports via the switch's management interface. Make sure,
+that no other machines rely on those ports before disabling them.
+\item \textbf{Disconnect devices from wireless networks.} Use the wireless network’s management
+controls to disconnect the affected device and prevent it from reconnecting.
+\item \textbf{Move the execution environment into a restricted network.} Remove its access to the
+original network and connect it to a network which allows only the necessary communication. Some
+network access control (NAC) systems provide this capability via a quarantine network.
+\end{itemize}
+
+\pbhead{Points to consider:}
+
+\textbf{Network interfaces can be shared with other workloads.} Some execution environments don't
+have dedicated network interfaces. For instance Docker containers using host networking on Linux
+will share the host's network stack. Disabling the host’s network interfaces can also interrupt
+communication for other applications running on the machine
+(\href{https://docs.docker.com/engine/network/drivers/host/}{Docker: Host network driver}).
+
+\textbf{Some network attachments cannot be removed.} Platforms may prevent administrators from
+removing certain network attachments. For example, AWS EC2 allows administrators to detach secondary
+network interfaces but not the primary network interface. Use another method to restrict
+communication through interfaces that cannot be detached
+(\href{https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/network-interface-attachments.html}{AWS:
+Network interface attachments}).
+
+\textbf{Network connections can be restored automatically.} Network management software can
+re-establish disconnected interfaces. Platforms can also create replacement containers or virtual
+machines with their original network configuration. Change the configuration which is responsible
+for establishing these connections to prevent network access from being restored.
+
+\textbf{The agent may have permission to reconnect itself.} If the agent can modify the network
+configuration of its execution environment, it may be able to re-enable disabled interfaces. In this
+case, apply the restriction through a system it cannot control, such as the hypervisor or network
+switch.
+
+\textbf{A separate network is not necessarily an isolated network.} Moving the execution environment
+to another network does not prevent communication with other systems if that network still provides
+access to them. Check the routing and firewall rules of the new network.
+
+\pbhead{How to verify:}
+
+Check the network connection state using the system that manages the affected connection.
+
+\begin{itemize}
+\item \textbf{Disabled network interfaces:} Confirm that the interfaces are administratively
+disabled, not merely disconnected.
+\item \textbf{Removed network attachments:} Retrieve the current network assignments of the
+container or virtual machine. Confirm that the affected network attachments are no longer present.
+\item \textbf{Disabled switch ports:} ensure the switch shows the affected ports as administratively
+disabled.
+\item \textbf{Wireless network disconnection:} check the wireless network records to confirm the
+device is no longer connected and that its reconnection attempts are being rejected.
+\item \textbf{Restricted network assignment:} Confirm that the environment is connected to the
+intended network and is no longer connected to the original network. Test whether it can still reach
+the systems from which it was isolated.
+\end{itemize}
+
+If you have administrative access to the execution environment then list the other network
+interfaces it has and check whether the affected destinations are accessible via those. If not, then
+look at the network attachments of the environment and their connection state from the device or
+platform that controls them.
+
+Check the stored network config to see whether the removed or disabled connections will be
+re-established when the machine restarts or the workload is recreated.

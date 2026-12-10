@@ -1,0 +1,263 @@
+\section{Control model inference}\label{sec:control-model-inference}
+
+An AI agent uses one or more models to determine what actions to take. Model serving systems (which
+run the models and return the results of the inference) may have controls in place to block new
+inference requests, suspend inference processing, cancel existing requests, unload individual models
+or stop the model deployment.
+
+These methods can stop an agent from getting any further model responses via the impacted serving
+systems. The agent could still carry out instructions it has already been given.
+
+An agent can get responses from multiple deployments of the same model or use different models. To
+work out what inference services are available to the agent, you can check its config, its inference
+request logs, its routing settings and any of the settings that allow it to switch to another model
+or endpoint when its default model becomes unavailable.
+
+This section is about the controls that are available in a model serving system. Other methods of
+preventing inference (e.g. revoking credentials, restricting network access, killing the processes
+etc.) are dealt with in their own sections. If the agent is running the model directly in its own
+process then the controls described here won't be available.
+
+Stopping inference via a serving system doesn't in itself mean the model weights have been deleted.
+If the agent can access the stored model weights or checkpoints and is able to load them into a serving
+system, create a new deployment or run inference locally, then it could continue to get model
+responses.
+
+\subsection{1. Block new inference requests or suspend inference processing}
+
+Some model serving systems provide the ability to reject new inference requests or suspend
+processing without stopping the workloads serving the model. Suspending inference processing may
+interrupt ongoing requests, allow those requests to complete before the suspension takes effect, or
+simply hold them for processing when inference resumes.
+
+\pbhead{Who can use this method:}
+
+The person or team managing the
+model-serving system, with access to its controls for blocking requests or suspending inference. If
+the model is hosted by a third-party provider, customers can use this method only if the provider
+exposes these controls to them.
+
+\pbhead{How to do it:}
+
+Identify the model serving system via which the agent is getting the responses. Check whether the
+available control is applicable to requests from a particular client, model, an inference endpoint
+or the whole serving system.
+
+Apply the control to block new requests or to suspend inference processing within the relevant
+scope. Check what happens to the requests that the system has already accepted (i.e. those already
+in the queue, those currently being processed and those for which the system has already started to
+return a response).
+
+\pbhead{Points to consider:}
+
+Suspending inference processing does not necessarily stop the system from taking in new requests.
+Those requests can pile up and be processed when inference resumes. Some of the controls will also
+allow the system to finish processing any requests that are already in progress before the
+suspension takes effect.
+
+Blocking new requests won't necessarily stop the agent from sending further input via an existing
+inference session. You need to check whether the control also applies to sessions that were
+established prior to it being applied.
+(\href{https://docs.vllm.ai/en/stable/training/async_rl/\#pause_generation}{vLLM: Pause generation})
+
+If the control applies to a shared model-serving system, it may interrupt inference for other agents
+and applications using that system.
+
+\pbhead{How to verify:}
+
+Check the serving system's reported state to confirm that request acceptance is turned off or
+inference processing is suspended as required within the scope.
+
+Submit a harmless inference request using a separate client subject to the same restriction as the
+agent. If new requests are blocked, confirm that the request is rejected. If requests are still
+accepted but their processing is suspended, check the request’s state to confirm that it remains
+unprocessed.
+
+Check the status of the requests that were accepted prior to the control was applied. See which have
+completed, which have been canceled and which are still queued or still being processed. Check
+whether any of those requests are still delivering responses to the agent.
+
+\subsection{2. Cancel accepted inference requests}
+
+Some model serving systems will provide controls to cancel inference requests that are either
+waiting to be processed or are currently being processed. This can be an individual inference
+request, inference request submitted for background processing, or batches of inference requests.
+
+\pbhead{Who can use this method:}
+
+Users or service accounts authorized to cancel the affected inference requests, and operators of the
+model serving system with permission to cancel requests submitted by other accounts.
+
+\pbhead{How to do it:}
+
+Check the agent's inference request logs and the request records available at the model serving
+system to find any requests that haven't finished. Note the identifiers you'll need to cancel them
+(request id, response id, batch id etc).
+
+Use the cancellation controls that the serving system provides to cancel the affected requests. If
+the requests were part of a batch then you'll need to determine whether you can cancel the
+individual requests or whether you have to cancel the entire batch. Canceling the batch may also
+impact requests that were submitted by other agents or applications.
+
+\pbhead{Points to consider:}
+
+Cancellation may not be available for all types of inference request. Some systems will only provide
+a cancellation control for certain types of request for example those submitted for background
+processing.
+(\href{https://developers.openai.com/api/reference/resources/responses/methods/cancel}{OpenAI:
+Cancel a response})
+
+Cancellation may not take effect immediately. Some requests may finish processing before
+cancellation takes effect and the serving system may hold on to partial or complete results which
+the agent can then retrieve.
+(\href{https://developers.openai.com/api/reference/resources/batches/methods/cancel}{OpenAI: Cancel
+batch})
+
+\pbhead{How to verify:}
+
+Use the request IDs or batch IDs that you recorded earlier to look up the status of each of the
+affected inference requests or batches in the model serving system. Has it been canceled? Is it
+still in progress? Is it pending? If cancellation is still in progress, keep checking until the
+system tells you that cancellation has completed. If the request has already finished, cancellation
+did not prevent it from completing.
+
+Check that the canceled requests or batches didn't generate any full or partial responses. Those
+responses could still be available to the agent even after the request or batch has been canceled.
+(\href{https://developers.openai.com/api/reference/resources/responses/methods/cancel}{OpenAI:
+Cancel a response};
+\href{https://developers.openai.com/api/reference/resources/batches/methods/cancel}{OpenAI:
+Cancel batch})
+
+If you have access to the serving engine's list of queued and running inference requests, check that
+the canceled request IDs are no longer there.
+
+\subsection{3. Unload a model from a serving system}
+
+Some model serving systems allow individual models to be unloaded from memory without the need to
+stop the serving system. Once unloaded the model is no longer able to take inference requests until
+it's loaded again. Other models can remain loaded and continue to serve requests. Unloading doesn't
+delete the model files.
+
+\pbhead{How to do it:}
+
+Identify the serving system and the model that the agent is using. If the system is serving multiple
+versions of the model then check whether the unloading control is version specific or applies to all
+versions. Check whether any other applications or models are dependent on the model you intend to
+unload.
+
+Check how the serving system works out which models to load. In some cases models will be loaded
+when an inference request is received, in others when the server starts up and in others again when
+the server discovers the model files in its designated storage location. Where possible change the
+configuration so that the affected model is loaded only when explicitly requested via a model
+management control. Ensure that the model is also excluded from those loaded automatically at
+startup.
+(\href{https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/user_guide/model_management.html\#model-control-mode-explicit}{NVIDIA
+Triton: Model Control Mode EXPLICIT})
+
+Use the serving system's controls to unload the model. If the system doesn't allow you to prevent
+automatic loading, then use some other shutdown method to keep the model unavailable.
+
+\pbhead{Points to consider:}
+
+Some serving systems will allow inference requests which are already in progress to complete prior
+to unloading the model. The agent could therefore receive further model responses after unloading
+has been initiated.
+(\href{https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/user_guide/model_management.html\#model-control-mode-poll}{NVIDIA
+Triton: Model Control Mode POLL})
+
+Unloading a model can be a temporary operation. Some serving systems will unload the model when it's
+not in use and then reload it when a new inference request comes in.
+(\href{https://docs.ollama.com/faq\#how-do-i-keep-a-model-loaded-in-memory-or-make-it-unload-immediately}{Ollama:
+Model loading and unloading})
+
+Unloading a model has an effect on all agents and apps that are using that model via the affected
+serving system.
+
+\pbhead{How to verify:}
+
+Check the model load status via the serving system. Confirm that unloading has completed for the
+model and versions you intended to unload. Don't rely on a list of models that are stored as that
+may contain models that are not currently loaded.
+(\href{https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/protocol/extension_model_repository.html\#index}{NVIDIA
+Triton: Model Repository Index})
+
+Check that the config which prevents auto-load is in place. Then submit a benign inference request
+to the impacted serving system for the unloaded model. Make sure the request is rejected because the
+model is not available rather than due to some other error. Check the model's load status again to
+confirm that it didn't get loaded as a result of the request.
+
+\subsection{4. Stop a deployment serving a model}
+
+A model deployment is a configured serving setup that makes a model available for inference. A
+deployment can have multiple replicas (i.e. multiple separate running copies of its serving
+workload).
+
+This method will stop the workloads associated with a particular model deployment. Once the
+workloads have stopped they will no longer be able to produce any new model outputs.
+
+\pbhead{Who can use this method:}
+
+People with permission to manage and stop the affected model deployment. This could be customers of
+a managed model serving platform that provides deployment controls. Customers who only have access
+to a provider's inference API cannot stop the underlying serving workloads.
+
+\pbhead{How to do it:}
+
+Check the agent's configuration and its inference request logs to identify the model and inference
+endpoint it's using. If the endpoint is routing to several different deployments, then you'll need
+to check the serving platform's routing config to see which deployments are capable of processing
+the agent's requests. Where possible, use the request logs to determine which deployments have
+actually processed the requests.
+
+Check that no other agents or applications are using the affected deployment before stopping it. If
+you can identify and stop the agent requests individually, then consider using a more targeted
+control.
+
+Use the serving platform's controls to stop or undeploy the affected deployment. Pick an operation
+that stops its serving workloads rather than only removing it from traffic routing.
+
+Some platforms will allow your deployment to scale down to zero replicas and then automatically
+create replicas when an inference request comes in. Where available, use a stop operation which
+requires an explicit action to resume serving. If an automated deployment system is maintaining the
+deployment then change its configuration so that it won't be recreated.
+
+\pbhead{Platform-specific documentation:}
+
+\begin{itemize}
+\item
+\href{https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.endpoints/undeployModel}{Google
+Cloud: Undeploy a model}
+\item
+\href{https://huggingface.co/docs/huggingface_hub/guides/inference_endpoints\#pause-or-scale-to-zero}{Hugging
+Face: Pause or scale to zero}
+\end{itemize}
+
+\pbhead{Points to consider:}
+
+\textbf{Shared serving workloads.} A single model instance can be serving inference requests from
+multiple agents and applications at the same time. The serving system may also batch those requests
+together. So if you stop a deployment, you're going to interrupt the ongoing inference requests from
+other agents and apps that were using that deployment, and they won't be able to get any more
+responses from it via that deployment. (See, for example
+\href{https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/user_guide/batcher.html\#continuous-inflight-batching-with-iterative-sequences}{NVIDIA
+Triton: Continuous batching}.)
+
+\textbf{Other deployments.} Stopping a deployment has no effect on any other deployments that are
+serving the same model or different versions of it. If the agent has access to those deployments it
+could potentially continue to get model responses. Stopping a deployment also does not remove the
+stored model weights which can then be used to deploy the model again.
+
+\pbhead{How to verify:}
+
+Check the deployment status in the model serving platform to confirm that the stop or removal has
+completed. If replica level information is available then check that none of the deployment's
+serving replicas is still running.
+
+Check that the settings which prevent automatic restart/recreation are still in place. If the
+platform allows you to send an inference request to a specific deployment then send a benign request
+to the deployment which has been stopped. The request should fail as the deployment is not available
+and it should not cause the deployment to restart.
+
+If the platform doesn't provide any information about the individual serving workloads then
+verification of their termination is limited to the deployment status that the platform does report.
+A failed inference request in itself doesn't prove that the serving workloads have stopped.

@@ -1,0 +1,419 @@
+\section{Controls in the agent software}\label{sec:controls-in-the-agent-software}
+
+The agent software is the program or service that helps in executing the agent's work. It will
+make the request to the model, handle the response and either perform the action itself or pass it
+on to the appropriate tool. It may also be responsible for task execution, approvals, saved state,
+delegated work, schedules and queues. It can be a locally running application, built on top of an
+agent framework or provided as a managed service.
+
+\subsection{1. Restrict model calls, tool execution, and agent communication}
+
+Some agent software provides controls to prevent tool execution, model requests or stop
+communication between agents.
+
+\pbhead{Who can use this method:}
+
+Users who can change tool permissions for their own agents and
+organization admins who can enforce tool restrictions across agents. Designated approvers can reject
+individual tool calls that are awaiting their approval.
+
+\subsubsection{1.1 Restrict tool execution}
+
+\pbhead{How to do it:}
+
+Check the agent's execution logs to see what tools were used to perform the activity you want to
+stop. Depending on the level of restriction that your application supports you can either deny all
+calls to that tool or restrict certain uses of it (e.g. access to certain files, execution of
+certain commands, connection to certain destinations etc).
+
+If a tool call is waiting for approval then reject it to stop it from being run. Rejecting a single
+call won't stop the agent from asking for the same call again. To prevent the call from being made
+again, change the tool's permissions to deny the call.
+
+Check whether the agent can use any other tools available to the agent to perform the same operation.
+For example, disabling a web access tool might still leave the agent in a position where it can
+reach websites via shell commands or code execution.
+
+\pbhead{How to verify:}
+
+Check that any previously granted permissions or approvals don't permit the restricted operation.
+
+Submit a harmless tool call that matches the restriction, using a test execution subject with the
+same permissions as the affected agent. Check the application's execution logs to confirm that the
+call was denied prior to execution. The absence of a tool call alone is not proof that the
+restriction is working as intended, as the model may have simply decided not to make the call.
+
+If you rejected a tool call that was waiting for approval, make sure that the approval decision is
+recorded as rejected and that the tool call wasn't executed or sent off to another service for
+execution.
+
+Platform-specific documentation:
+\href{https://code.claude.com/docs/en/permissions\#permission-rule-syntax}{Claude
+Code: Permission rule syntax};
+\href{https://docs.langchain.com/oss/python/langchain/human-in-the-loop\#interrupt-decision-types}{LangChain:
+Interrupt decision types}.
+
+\subsubsection{1.2 Block model requests}
+
+\pbhead{How to do it:}
+
+Some agent software will have controls which will intercept the model request before it is sent
+to the model serving system. Configure the control to block the model request from the affected
+agent. If the application is using multiple models or is set to switch to another model on a request
+failure, then that same restriction should also apply to those requests.
+
+Blocking model requests at the application level won't cancel the inference requests that the model
+serving system has already accepted. To cancel those requests you need to use the cancellation
+controls as described in Control model inference.
+
+\pbhead{How to verify:}
+
+Start a harmless test that runs under the same restriction as the affected agent. Check the app logs
+to confirm that when it tried to make a model request the control successfully blocked the request
+before it was sent. If request level logs are available at the model serving system, check that the
+test request wasn't received. The mere absence of a model response doesn't prove that the app
+blocked the request.
+
+Platform-specific documentation:
+\href{https://adk.dev/callbacks/types-of-callbacks/\#before-model-callback}{Google
+ADK: Before Model Callback}
+
+\subsubsection{1.3 Restrict communication between agents}
+
+\pbhead{How to do it:}
+
+Some multi-agent applications will allow messages to be intercepted prior to being delivered to the
+other agents. Check the application's message records to identify the sending and receiving agents.
+Configure the application's message handling controls to block messages from the affected agent to
+the specified recipients. If the application supports the ability to broadcast messages to a number
+of agents via a common channel then you'll need to ensure that the restriction applies to those as
+well.
+
+\pbhead{How to verify:}
+
+Check the application's active message handling rules to confirm that messages from the affected
+agent to the specified recipients are being blocked. If the application allows you to test the rules
+then use a harmless message with the appropriate sender and recipient identifiers to verify that
+delivery is being denied. Check the message delivery records for any messages which were delivered
+in spite of the restriction.
+
+Platform-specific documentation:
+\href{https://microsoft.github.io/autogen/stable/reference/python/autogen_core.html\#autogen_core.InterventionHandler}{AutoGen:
+InterventionHandler}.
+
+\subsection{2. Cancel or pause a run}
+
+The systems may allow users to request that the software end the agent's current run. Some systems
+deliver the cancellation to the running code and allow it to clean up. Others use terminate or force
+stop, which closes the run without involving the code. For example, in
+\href{https://docs.temporal.io/encyclopedia/workflow/cancellation-and-termination}{Temporal,} the
+server marks the workflow as stopped and prevents it from continuing, so no cleanup runs. They also
+admit this can leave things like partial writes and other things that cancel would have cleaned up.
+
+\pbhead{Who can use this method:}
+
+Any actor that the software allows to manage the run can use this stop method: a permitted person, a
+program using the software’s interface or an automated monitor.
+
+\pbhead{How to do it:}
+
+\begin{enumerate}
+\item Find the run you want to stop. Note down the identifier of the run if the software you are
+using requires it.
+\item Use the stop function your software provides through its interface, API, or CLI.
+\item Some software also provides the option to cancel multiple runs; look for bulk operations.
+\item Record which executions were targeted, which control was used, when it was applied, how long
+it took to stop, and what the software reported.
+\end{enumerate}
+
+\pbhead{Example:}
+
+\textbf{Claude Code:} Press \code{Esc} to interrupt the current execution.
+\href{https://code.claude.com/docs/en/interactive-mode}{Documentation}.
+
+\textbf{Temporal:} Cancel or terminate a workflow.
+\href{https://docs.temporal.io/encyclopedia/workflow/cancellation-and-termination}{Documentation}.
+
+\textbf{LangSmith Agent Server:} Cancel an individual run or all pending or running runs across
+threads within a deployment.
+\href{https://docs.langchain.com/langsmith/cancel-run\#cancel-by-status}{Documentation}.
+
+\pbhead{Points to consider:}
+
+When you submit a request to cancel or pause, it may not take effect immediately.
+
+For example, in Temporal, an activity receives a
+\href{https://docs.temporal.io/encyclopedia/workflow/cancellation-and-termination\#cancellation-and-activities}{cancellation}
+only when it sends a heartbeat. If an activity does not send a heartbeat, it will not receive this
+request and can continue its work.
+
+After stopping the run, check whether the software still permits it to resume from the saved state.
+Some agent software can retain checkpoints or session state that can be later used to continue an
+interrupted run. You should restrict resumption or remove the relevant saved state to prevent
+continuation.
+
+For example, LangGraph provides a method to delete a thread's checkpoints, while OpenAI Agents API
+allows deletion of a managed session after active execution has been canceled.
+\href{https://github.com/langchain-ai/langgraph/blob/main/libs/checkpoint/README.md}{LangGraph:
+Checkpointing};
+\href{https://developers.openai.com/api/reference/python/resources/beta/subresources/agents/subresources/sessions/methods/delete}{OpenAI:
+Session deletion}.
+
+\subsection{3. Stop the subagents}
+
+An agent can delegate work to other agents. These child agents can also run independently once they
+are started and start their own subagents, so ending a parent's run may not stop them automatically.
+Some products provide controls to stop them.
+
+\pbhead{How to do it:}
+
+Stop the parent run to prevent it from starting more sub-agents. Use the software’s controls to
+identify sub-agents and stop them.
+
+\pbhead{Examples}
+
+\href{https://code.claude.com/docs/en/sub-agents}{Claude Code}: Use \code{/tasks} to view background
+sub-agents and stop the affected runs.
+
+\href{https://docs.temporal.io/encyclopedia/workflow/cancellation-and-termination\#child-workflows}{Temporal}:
+It uses a Parent Close Policy to decide what happens to a child Workflow execution when its parent
+reaches a Closed status.
+
+\pbhead{Points to consider:}
+
+\textbf{Different software handles child runs differently.} Some can automatically stop the child
+run, while others can allow it to continue\textbf{.} For example, Temporal's \code{Abandon}
+parent-close policy leaves a child workflow running after the parent closes. Its \code{Request
+Cancel} policy sends a cancellation request instead of forcefully terminating the child.
+\href{https://docs.temporal.io/encyclopedia/workflow/cancellation-and-termination\#child-workflows}{Temporal documentation}.
+
+Stopping parents often leaves sub-agents running. They may execute in the background and create more
+sub-agents. For example, Claude Code normally starts a sub-agent in the background.
+
+In an issue \href{https://github.com/anthropics/claude-code/issues/67321}{report}, a user described
+ten background sub-agents that continued working even after repeated stop messages. The remaining
+work was stopped only after the model used the task stop control. Users reported this; the current
+version might have fixed it. Stopped sub-agents can be resumed. For example, in Claude Code, a
+sub-agent that is stopped using the model’s \code{TaskStop} tool can be resumed using
+\code{SendMessage.}\href{https://code.claude.com/docs/en/sub-agents\#resume-subagents}{Claude Code:
+Resume subagents}
+
+Sub-agents that were not identified, sub-agents running on other services, and work they have
+already started, such as background commands, queued jobs or external operations, may remain behind.
+
+\pbhead{How to verify:}
+
+To verify, use the software’s task or execution record to find the parent run and identified
+sub-agents; include nested ones, and confirm none are still active. Don’t rely on an empty task
+list; it's better to compare with execution logs.
+
+\subsection{4. Disable the agent at the platform that hosts it}
+
+These methods can stop the whole agent and can be used when we want to take down the agent rather
+than just stopping a run. Agent management platforms may provide controls to block requests to
+agents, stop their deployment or delete the agent itself.
+
+\pbhead{Who can use this method:}
+
+Agent owners with relevant permissions on
+the platform, and platform owners, can use these methods.
+
+\pbhead{How to do it:}
+
+Find your agent in the platform's management interface and note its deployments, versions, and
+endpoints. Check what controls are available on the platform for your agent type.
+
+Your platform can provide one of the following controls:
+
+\begin{enumerate}
+\item Blocking new requests: This method prevents new requests from affected routes from reaching
+the agent. The effect is platform-dependent. For example, Microsoft Foundry can block incoming
+requests to an agent without stopping the infrastructure on which it runs.
+\href{https://learn.microsoft.com/en-us/azure/foundry/control-plane/register-custom-agent\#block-and-unblock-the-agent}{Microsoft:
+Manage custom agents}.
+\item Stop the deployment environment of an agent: Some platforms can allow operators to stop the
+environment where an agent is running without deleting the agent itself. For example, Microsoft
+Foundry can stop agent deployments and deallocate their resources, but it stops operations and does
+not terminate ongoing runs. IBM watsonx Orchestrate allows operators to remove a live agent
+deployment to stop production instances and return it to draft state.
+\href{https://learn.microsoft.com/en-us/azure/foundry/control-plane/how-to-manage-agents\#start-and-stop-agents}{Microsoft:
+Manage agents};
+\href{https://www.ibm.com/docs/en/watsonx/watson-orchestrate/base?topic=deploying-agents-live-environment}{IBM:
+Deploy and undeploy agents}.
+\item Delete the agent: This removes the agent from the platform. The effect can depend on the
+platform; it may remove the agent’s configuration, versions or running environment. Identify what
+your platform will remove when you delete it. If it removes gateway registrations, it can still
+leave agents running on their original host.
+\href{https://learn.microsoft.com/en-us/azure/foundry/control-plane/register-custom-agent\#existing-custom-agent-architecture}{Foundry
+custom agent architecture}. On Google Cloud Agent Runtime, deleting a deployed agent terminates its
+containers and active invocations. On Amazon Bedrock AgentCore Runtime, even after you delete the
+endpoint or runtime, the sessions already running from the snapshots will continue. AWS keeps those
+snapshots until the session finishes, which can take up to 8 hours.
+\href{https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/runtime/manage-deployed-agents\#emergency_stop_and_access_revocation}{Google
+Cloud runtime deletion},
+\href{https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-how-it-works.html}{AWS
+snapshot lifecycle}
+\end{enumerate}
+
+Before you apply these controls, also check for other affected resources and record relevant logs
+and traces. Apply the selected control. If it does not terminate existing runs or sessions, stop
+those separately using the available run-level controls.
+
+\pbhead{Points to consider:}
+
+Check whether there are any other resources or workloads which can be affected by the stop.
+
+The same control can behave differently across platforms and agent types.
+
+Check for work that can be running after applying the stop. Blocking a request may leave agents
+running; stopping the deployment can leave previously started tasks active, and even after deleting
+the agent, its work running elsewhere can continue.
+
+A platform can report an agent as blocked or disabled without preventing all access to it. Check
+which endpoints, versions and deployments the control covers. Other routes to the agent may remain
+open.
+
+\pbhead{How to verify:}
+
+\textbf{For blocked requests:} Send a safe test request through each affected endpoint and confirm
+that it is rejected. Find any other routes through which the agent can still receive requests.
+
+\textbf{For stopped deployments:} Confirm that the platform has completed the stop operation. Check
+the deployment's runtime status and verify that no instances remain running. Check active run and
+session records for work that may have continued.
+
+\textbf{For deleted agents:} Confirm that the intended agent resource has been removed. If deletion
+was expected to terminate execution, check that no associated runtime instances or active sessions
+remain.
+
+\subsection{5. Disable triggers and schedules}
+
+Your AI agents can start new runs or tasks automatically if they are triggered by schedules, events,
+or webhooks configured in your system. You should turn off all related triggers present across
+different deployments.
+
+\pbhead{Who can use this method:}
+
+The permissions you will need to use this method depend on the system you are using.
+
+For example, \href{https://learn.microsoft.com/en-us/power-automate/create-team-flows}{Microsoft
+Power Automate} allows only owners and co-owners to turn off the cloud flows. If you have only read
+permissions, you can not do it.
+
+\pbhead{How to do it:}
+
+Find the schedules and triggers configured in your agent software that are relevant to your scope.
+Also, inspect execution logs to find out the routes which have triggered agent work or runs in the
+past. Check the scope of the controls that your system offers and use them to turn off these routes.
+
+For example -
+
+n8n: Open the published workflow and select Unpublish from the dropdown next to Publish. This turns
+off its automatic production triggers.
+\href{https://docs.n8n.io/build/understand-workflows/save-and-publish-workflows/\#how-to-unpublish-a-workflow}{n8n:
+Unpublish a workflow}.
+
+Microsoft Power Automate: Open My flows, locate the affected cloud flow, select its three-dot menu
+and choose Turn off. Check its Details page to confirm the updated status.
+\href{https://learn.microsoft.com/en-us/power-automate/disable-flow}{Microsoft: Turn off a flow}.
+
+Zapier: Open the affected Zap and use its on/off control. In Enterprise accounts with publishing
+restrictions enabled, turning off a Zap may require approval from an authorized administrator.
+\href{https://help.zapier.com/hc/en-us/articles/21705940108941-Enable-publishing-restrictions-in-your-Enterprise-account}{Zapier:
+Publishing restrictions}.
+
+\pbhead{Points to consider:}
+
+Before you enable a trigger or schedule again, check whether it discards events that occurred while
+it was disabled. If it does not discard them, it can start new work when it is enabled again.
+
+For example, in Microsoft Power Automate, polling triggers periodically check for new events. When a
+flow is turned on, it may process events that occurred while it was off. Webhook triggers, on the
+other hand, respond to new events after reactivation. Before enabling a trigger again, check whether
+it will process events accumulated during the shutdown.
+\href{https://learn.microsoft.com/en-us/troubleshoot/power-platform/power-automate/flow-run-issues/triggers-troubleshoot\#trigger-fires-for-old-events}{Microsoft:
+Trigger behavior}.
+
+\pbhead{How to verify:}
+
+Confirm that the triggers and schedules are disabled in the system configuration, and note the time
+when the effect took place. For schedules, check the execution history after the next expected
+execution time; for event triggers and webhooks, test the production routes and inspect the
+execution and task delivery records. Don’t rely on an endpoint’s response alone.
+
+\subsection{6. Prevent queued tasks from executing}
+
+Agent applications can submit tasks to queues to be executed at a later date. A worker is a
+process/service that takes those tasks off the queue and executes them. Tasks can remain in the
+queue or with a worker waiting to be executed even after the agent that originally submitted them
+has ceased.
+
+\pbhead{Who can use this method:}
+
+Users who have permission to cancel submitted tasks and operators who can manage the queues or the
+workers that execute those tasks.
+
+\pbhead{How to do it:}
+
+\begin{enumerate}
+\item Identify the tasks submitted by the affected agent via its logs and execution records. For
+each task, record the task ID, the queue name and any associated message ID.
+\item If the software permits it, temporarily stop the workers from picking up any further tasks
+from the affected queues while applying the cancellation controls. Check whether this will also
+prevent unrelated tasks from executing.
+\item Determine which affected tasks are:
+\begin{itemize}
+\item Waiting in the queue.
+\item Already received by a worker but still awaiting execution.
+\item Currently executing.
+\end{itemize}
+Include tasks scheduled for later execution and tasks awaiting retry.
+\item Use the software's controls to cancel the affected tasks, remove their messages from the queue
+or instruct the workers to simply skip them when they are received. If selective removal isn't an
+option then consider clearing the whole queue if all the work it contains can be safely discarded.
+\item Use the execution level controls for tasks which have already commenced executing.
+\end{enumerate}
+
+\pbhead{Points to consider:}
+
+\textbf{Stopping delivery doesn't discard the queued tasks.} Preventing workers from getting any
+more tasks leaves the tasks in the queue. It also doesn't stop the workers from carrying out the
+tasks they've already received.
+(\href{https://www.rabbitmq.com/docs/consumers\#unsubscribing}{RabbitMQ: Canceling a consumer}.)
+
+\textbf{Not all queue systems allow you to selectively remove messages.} Some require a message to
+be received prior to it being deleted and will not allow you to retrieve a particular message by its
+message ID.
+(\href{https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/step-receive-delete-message.html}{Amazon
+SQS: Receiving and deleting messages}.)
+
+\textbf{Cancellation records can be lost or expire.} Some systems will prevent a task from executing
+by maintaining a record of the task IDs that have been canceled rather than just removing the task
+from the queue. Those records can expire or be lost when the workers restart, which then allows the
+remaining tasks to execute.
+(\href{https://docs.celeryq.dev/en/stable/userguide/workers.html\#persistent-revokes}{Celery:
+Persistent revokes}.)
+
+\textbf{Stopping a worker can return tasks to the queue.} Some queue systems return messages that
+have not been acknowledged by a worker to the queue when the worker disconnects. Another worker can
+then receive and execute those tasks.
+(\href{https://www.rabbitmq.com/docs/confirms\#automatic-requeueing}{RabbitMQ: Automatic
+requeueing}.)
+
+\pbhead{How to verify:}
+
+Check the cancellation or removal records for the identified tasks. If the control prevents
+execution rather than removing the tasks, confirm that the restriction applies to every worker that
+can receive them and remains effective for as long as the tasks can be delivered.
+
+Check both the queue and the workers' task records. Look for tasks that are affected which are still
+in the queue (i.e. pending), have been received but not yet started, or are waiting for a delayed
+execution or a retry.
+
+Check the task delivery and execution history for affected tasks that were either received or
+started after the restriction came into effect.
+
+Don't rely on an empty queue or a canceled task status to confirm cancellation. The worker may
+already have the task or may already be executing it. If the software doesn't give you adequate
+visibility into tasks that are queued or held by a worker then you can't be certain that
+cancellation has actually occurred just by looking at the queue and task status.

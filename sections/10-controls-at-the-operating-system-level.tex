@@ -1,0 +1,555 @@
+\section{Controls at the operating system level}\label{sec:controls-at-the-operating-system-level}
+
+Operating systems provide the means to suspend or kill a process, to manage services, to prevent a
+program from starting, to limit the amount of resources a process can consume and to shut down the
+operating system itself.
+
+A process is an instance of a program. For example, when an agent starts a Python script, the
+program executing that script runs as a process. A single agent run can involve multiple processes
+and a single process can also host multiple agent runs. If multiple runs are sharing a process then
+terminating that process will also terminate the other runs.
+
+OS controls can be accessed via a range of built-in utilities, additional admin tools and endpoint
+security software. Some of these tools will require installation and configuration prior to an
+incident.
+
+Users running agents on their own machines will normally be able to manage processes running under
+their own account. Machine admins can also manage processes belonging to other accounts (subject to
+the OS security restrictions). The permissions required will depend on the control being applied.
+
+Use an admin account that the agent itself cannot access. If the agent is allowed to reverse a
+control or to initiate processes outside of its scope then the control may not be effective.
+
+\subsection{Identifying affected processes}
+
+Before you apply the controls, identify the processes associated with the agent's affected work.
+
+\begin{enumerate}
+\item \textbf{Find where the processes are running.} If you're running the agent locally then you'll
+start with your own machine. If the agent is running on a remote server or on some kind of managed
+platform then you'll need to use the deployment details and the execution logs from that platform to
+work out where the work is actually being done. If the platform doesn't give you any access to the
+underlying OS then the platform operator will have to apply the controls.
+\item \textbf{Identify the processes.} Use the OS process list and the agent execution logs. For
+each process that's affected record the PID (process ID, a number the OS uses to identify a
+process), parent PID, start time, user account, executable file path and command line arguments. If
+the agent app provides run IDs then use these to link the runs to the processes where possible.
+\item \textbf{Identify the subprocesses.} A subprocess (also known as a child process) is a process
+that is spawned by another process. The agent may, for example, spawn a shell, which in turn spawns
+a Python script, which then spawns several other processes. You can follow the parent/child
+relationships to work out which processes are actually doing the agent's work. You should also check
+the execution logs to see whether any processes were started independently by other programs or
+service managers.
+\item \textbf{Identify groups of processes.} The OS provides several mechanisms to manage processes
+in groups. These are process groups, Linux cgroups and Windows job objects. Determine which groups
+the affected processes are in, and record the user accounts and login sessions under which they are
+running.
+\item \textbf{Identify mechanisms that can restart the processes.} Check whether the agent or its
+subprocesses are managed by a service manager, scheduled task or some other program that can restart
+them?
+\item \textbf{Identify the unrelated work.} Check whether any other applications or agents running
+share the affected processes, groups, services or user accounts. A control applied to the whole
+group could also affect this unrelated work.
+\end{enumerate}
+
+\pbhead{Points to consider:}
+
+\textbf{Subprocesses can survive their parent.} Terminating the parent process does not necessarily
+terminate the child processes. Once the parent has exited, the children may no longer be visible
+under their original parent in the process listing. Use execution logs and other available process
+records rather than only the current parent-child relationships.
+
+\textbf{Process IDs can be reused.} A process PID can be reassigned to another process once the
+original process has died. Always check the process identity and start time before applying any
+control. Some operating systems also provide references to specific processes, which eliminate the
+risk of accidentally targeting a different process via a reused PID.
+(\href{https://man7.org/linux/man-pages/man2/pidfd_open.2.html\#DESCRIPTION}{Linux: Process file
+descriptors}.)
+
+\textbf{Process IDs will be different in different environments.} A Linux process running inside a
+container might have one PID in the container and a different one on the host. Use the PID that is
+relevant to the environment from which the control is being applied.
+
+\textbf{Process identification may be incomplete.} If affected and unaffected agent runs share a
+process, OS process controls cannot selectively stop one of those runs. If you cannot reliably
+identify the affected processes, consider stopping a broader group, service or execution environment
+after assessing the effect on unrelated work.
+
+\codelabel{Shell}
+\begin{Verbatim}
+# List running processes with their IDs, parent IDs,
+# process groups, sessions, accounts, start times and commands.
+ps -eo pid,ppid,pgid,sid,user,lstart,args
+
+# Replace 1234 with the PID you identified.
+PID=1234
+
+# Inspect that process in more detail.
+ps -p "$PID" -o pid,ppid,pgid,sid,user,lstart,args
+
+# Find the executable file used by the process.
+readlink -f "/proc/$PID/exe"
+
+# Check which Linux cgroup contains the process.
+cat "/proc/$PID/cgroup"
+
+# On systems using systemd, find the unit containing the PID.
+systemctl --no-pager status "$PID"
+
+# Replace this with the service name you identified.
+SERVICE=agent.service
+
+# List processes belonging to that systemd service's cgroup.
+systemd-cgls --unit "$SERVICE"
+
+# Check the service's main PID, cgroup and restart policy.
+systemctl show "$SERVICE" \
+  -p MainPID -p ControlGroup -p Restart
+
+# List system-level timers that may start services.
+systemctl list-timers --all --no-pager
+
+# List system-level sockets that may activate services.
+systemctl list-sockets --all --no-pager
+
+# Show scheduled cron jobs for the current account only.
+crontab -l
+\end{Verbatim}
+
+References: \href{https://man7.org/linux/man-pages/man1/ps.1.html}{Linux ps},
+\href{https://www.freedesktop.org/software/systemd/man/latest/systemctl.html}{systemctl},
+\href{https://www.freedesktop.org/software/systemd/man/latest/systemd-cgls.html}{systemd-cgls}.
+
+\pbhead{For other environments}
+
+\begin{itemize}
+\item \textbf{Windows:}
+\href{https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process}{Microsoft
+Win32\_Process} provides process identifiers, parent IDs, creation times and command lines.
+\href{https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-service}{Win32\_Service}
+provides information about Windows services.
+\item \textbf{macOS:}
+\href{https://support.apple.com/guide/activity-monitor/view-information-about-mac-processes-actmntr1001/mac}{Apple
+Activity Monitor} can show running processes and parent-child relationships.
+\end{itemize}
+
+\subsection{1. Suspend processes}
+
+Suspending a process stops it from carrying on with any further instructions, but preserves its
+execution state. It can then be resumed at a later date. This is useful when you need to temporarily
+suspend the agent's execution or when you need to gather information from within the process memory
+prior to terminating it.
+
+\pbhead{Who can use this method:}
+
+Users allowed to suspend the impacted processes, machine admins who can suspend processes belonging
+to other accounts and operators who can freeze groups of processes.
+
+\pbhead{How to do it:}
+
+Use the process inventory to identify the processes you'd like to suspend.
+
+If the affected work is executed by one process, suspend that process using its PID or another
+process reference supported by the operating system. If it involves several processes, suspend them
+individually or use a control that suspends them together.
+
+Some operating systems allow an entire group of processes to be frozen. The restriction may also
+apply to any processes subsequently added to that group. For instance, in Linux a cgroup can be
+frozen which will freeze the processes in that cgroup, the processes in its descendant cgroups and
+any processes subsequently moved into the frozen group.
+(\href{https://docs.kernel.org/admin-guide/cgroup-v2.html\#core-interface-files}{Linux: Control group
+freezing}.)
+
+Suspend any affected processes that are not in the group.
+
+\pbhead{Points to consider:}
+
+\textbf{Suspension can be reversed.} Another process or user with the appropriate privileges can
+resume a suspended process. A process can also be resumed if it is removed from a frozen group.
+Access to the controls which allow a process to be resumed or moved out of a frozen group should be
+restricted.
+
+\textbf{Other management operations may resume execution.} Some service managers will automatically
+unfreeze a service prior to carrying out another operation on it. For instance, systemd will thaw a
+frozen service prior to stopping it.
+(\href{https://www.freedesktop.org/software/systemd/man/latest/systemctl.html\#freeze\%20PATTERN\%E2\%80\%A6}{systemd:
+Freeze and thaw}.)
+
+\textbf{Suspended processes retain resources.} A suspended process may retain memory, open files,
+file locks and network connections. Other processes which are waiting for those resources may be
+unable to proceed.
+
+\textbf{Other processes may take over the work.} A program responsible for monitoring the suspended
+process may interpret its failure to respond as a failure and start a replacement process.
+
+\pbhead{How to verify:}
+
+If individual processes are suspended then check their reported execution state to confirm that they
+are indeed suspended. A process which is consuming no CPU at the time of inspection may simply be
+waiting for work. That in itself is not sufficient to prove it is suspended.
+
+If a group-freezing control was used, check that freezing has completed and that all intended
+processes belong to the frozen group. For example, Linux cgroup v2 reports completed freezing
+through the frozen field in \code{cgroup.events}.
+
+Check that there are no affected subprocesses still running outside of the suspended group and that
+no replacement processes have already been started.
+
+If the tools available to you don't allow you to confirm suspension then record it as unknown rather
+than simply assuming that the suspension process has ceased.
+
+\subsection{2. Terminate processes}
+
+Terminating a process ends that running instance of the program. It doesn't stop another instance of
+the program from starting.
+
+Operating systems may provide controls that request a process to exit, allowing it to perform
+cleanup before termination. The process may ignore or fail to respond to such a request. Forced
+termination does not depend on the process responding to the request and may prevent it from
+performing cleanup.
+
+\pbhead{Who can use this method:}
+
+Users permitted to terminate the affected processes, machine administrators who can terminate
+processes belonging to other accounts, and operators authorized to terminate groups of processes.
+
+\pbhead{How to do it:}
+
+Use the process inventory to identify the processes you want to terminate.
+
+If the affected processes belong to a service or are started through an automatic launch mechanism,
+prevent those mechanisms from restarting them using methods 3 and 4, where this can be done without
+delaying urgent termination.
+
+If several affected processes belong to a group that supports collective termination, use that
+control to terminate them together. If the agent runs under a dedicated user account or login
+session, check whether the operating system provides a control to terminate the processes associated
+with that account or session.
+
+Where it is safe to allow the program to perform cleanup, request termination. If the process does
+not exit within the required shutdown time, or allowing further execution is unsafe, use a forced
+termination control.
+
+Terminate the affected processes that aren't covered by the selected control individually.
+
+\pbhead{Points to consider:}
+
+\textbf{Group-level controls may not cover every subprocess.} A process's descendants do not
+necessarily belong to the same process group, cgroup or job object. For example, Windows job objects
+can be configured to allow child processes to be created outside the job.
+(\href{https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects\#managing-processes-in-jobs}{Microsoft:
+Managing processes in jobs}.)
+
+\textbf{Ending a login session may leave other processes running.} Some operating systems allow user
+services to run independently of login sessions. For instance on a Linux system using systemd you
+can have the user's service manager continue to run after logout if lingering is enabled.
+(\href{https://www.freedesktop.org/software/systemd/man/latest/loginctl.html\#User\%20Commands}{systemd:
+User commands}.)
+
+\textbf{Forced termination may not complete immediately.} An operating system may accept a
+termination request while the process is still completing or waiting for an operation.
+(\href{https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess\#remarks}{Microsoft:
+TerminateProcess}.)
+
+\textbf{Termination can destroy evidence.} Any information held solely in process memory will be
+lost. A forced termination can also interrupt writes to storage and prevent the program from
+cleaning up. Record the evidence you need prior to termination if that doesn't delay the necessary
+containment.
+
+\pbhead{How to verify:}
+
+Check that each of the target processes has exited. You can use the PID and start time recorded for
+each process to tell the difference between one that has exited and one that is newly created.
+
+A terminated process may still appear in the operating system's process listing. For example, a
+Linux zombie process has stopped executing but retains a process table entry until its exit status
+is collected.
+
+If a group-level termination control was used, check whether any live processes remain in the group
+and its descendant groups.
+
+Check the current process list and the execution records for the surviving subprocesses
+(independently launched processes and replacement instances of the programs which have terminated).
+
+An accepted termination request is not sufficient evidence that the targeted processes have exited.
+
+\subsection{3. Stop services and prevent them from starting again}
+
+Operating systems can run programs as services. There's a service manager which is responsible for
+starting, stopping and monitoring those services. The service configuration can specify when it
+should start, how it should stop and whether it should be restarted if it fails.
+
+If the agent or the programs it starts are managed as services, terminating their processes alone
+may not keep them stopped.
+
+\pbhead{Who can use this method:}
+
+Users who manage services under their own accounts, and machine administrators authorized to stop
+system services and modify their startup, restart and recovery settings.
+
+\pbhead{How to do it:}
+
+Identify the services associated with the affected agent and its work. Note their names and the
+services they're responsible for.
+
+Inspect the service configurations to determine:
+
+\begin{itemize}
+\item Whether the service starts automatically when the operating system starts.
+\item Whether the service manager restarts it when its processes exit or fail.
+\item Whether another service or program can request that it start.
+\item Whether other services depend on it.
+\item Whether stopping the service or detecting a failure causes additional commands to be executed.
+\end{itemize}
+
+If the service is to remain stopped then disable the relevant restart and auto-startup options. If
+the service manager has a facility which will prevent the service being started via that manager
+then make use of it.
+
+Stop the service through its service manager. If the service does not stop within the required
+shutdown time, use method 2 to terminate its remaining processes.
+
+If an independent scheduled task or event trigger can start the service, disable that mechanism
+using method 4.
+
+\pbhead{Points to consider:}
+
+\textbf{Stopping and disabling a service are different operations.} Disabling automatic startup does
+not necessarily stop a currently running service or prevent another program from starting it. For
+example, systemd provides both disabling and masking; masking prevents activation of the service
+through systemd.
+(\href{https://www.freedesktop.org/software/systemd/man/latest/systemctl.html\#mask\%20UNIT\%E2\%80\%A6}{systemd:
+Masking units}.)
+
+\textbf{Stopping a service may execute additional commands.} A service configuration can specify
+commands to run during or after shutdown. Check these commands before invoking the service's stop
+operation, particularly if the agent could have modified its service configuration.
+(\href{https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html\#ExecStop=}{systemd:
+Service stop commands}.)
+
+\textbf{Unexpected termination may lead to recovery actions.} The service manager may restart the
+service, run another program or reboot the machine when a failure is detected.
+(\href{https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-sc_action\#members}{Microsoft:
+Service recovery actions}.)
+
+\textbf{A stopped service may still have running processes.} Some service managers can be configured
+to terminate only the main process, leaving other processes active.
+(\href{https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html\#KillMode=}{systemd:
+KillMode}.)
+
+\pbhead{How to verify:}
+
+Check the service manager's reported status and confirm that the stop operation has completed.
+
+Inspect the processes associated with the service to confirm that its main process and other
+affected processes have exited.
+
+Read back the service's startup, activation, restart and recovery settings. Make sure the changes
+we've made prevent the various mechanisms from re-starting the service.
+
+Check the service's execution history for any further starts or restarts. If the restrictions are
+required to survive a machine restart then you need to ensure they have been saved persistently
+rather than just applied only until the next restart.
+
+\subsection{4. Disable automatic program launches}
+
+Operating systems provide the ability to start a program at a particular time (on boot, on login or
+in response to an event). An agent can use these mechanisms to do work later, even after its own
+processes have been terminated.
+
+This method stops those mechanisms from spawning any further instances of the affected programs.
+
+\pbhead{Who can use this method:}
+
+Users who can manage scheduled tasks and auto-start settings under their own account and Machine
+Admins who can modify system-level settings or settings belonging to other accounts.
+
+\pbhead{How to do it:}
+
+Inspect the operating system's automatic launch configurations for:
+
+\begin{itemize}
+\item Scheduled tasks that run at a specified time or at intervals.
+\item Programs configured to run when the machine starts.
+\item Programs configured to run when a user logs in.
+\item Tasks triggered by system events, changes to files and incoming connections.
+\end{itemize}
+
+Check both system-wide configurations and configurations belonging to the accounts used by the
+agent.
+
+Inspect what each identified entry actually does (including the scripts and commands which in turn
+invoke the programs in question).
+
+Disable or remove the entries which can trigger the affected work. If the OS has a separate active
+trigger then that should also be disabled. For instance, removing the auto-start setting from a
+timer may not be enough to stop a timer that is already running.
+
+If any programs which were previously started by these mechanisms are still running then terminate
+their processes using method 2 or stop their services using method 3.
+
+\pbhead{Points to consider:}
+
+\textbf{Preventing future launches won't necessarily stop the tasks that are already running.} Some
+operating systems have separate controls for disabling a scheduled task and for stopping the running
+instances of that task. Identify and stop any processes that have already been launched by the
+affected tasks.
+(\href{https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/disable-scheduledtask\#description}{Microsoft:
+Disable scheduled tasks};
+\href{https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/stop-scheduledtask\#description}{Microsoft:
+Stop scheduled tasks}.)
+
+\textbf{Missed executions can be scheduled to run at a later date.} Some scheduling systems are
+capable of launching a task that would have otherwise been missed while the machine was offline or
+the schedule was inactive. Before re-enabling a schedule you should check that this behavior is
+enabled and that no executions are already queued. It's possible to prevent missed executions from
+being launched if that's not the desired outcome.
+(\href{https://www.freedesktop.org/software/systemd/man/260/systemd.timer.html\#Persistent=}{systemd:
+Persistent timers};
+\href{https://learn.microsoft.com/en-us/windows/win32/taskschd/tasksettings-startwhenavailable\#remarks}{Microsoft:
+StartWhenAvailable}.)
+
+\pbhead{How to verify:}
+
+\begin{enumerate}
+\item Check the current config of the affected auto-launch mechanisms. Confirm that the relevant
+entries have been disabled or removed and that there are no active triggers left which could
+potentially be used to launch the agent via those mechanisms.
+\item If there's a queue of pending executions in the scheduling system then check that no affected
+tasks are in the queue waiting to be launched.
+\item Check the scheduler's execution history and the OS process creation logs (where available) for
+any processes created by the affected entries following the changes were implemented.
+\item If a trigger can be safely re-created without the risk of the agent being executed then test
+it and confirm that it no longer fires the associated program.
+\item For time based schedules, check the execution history and process creation logs once the next
+scheduled launch time has passed to confirm that there was in fact no execution.
+\end{enumerate}
+
+\subsection{5. Restrict file access}
+
+This method can help you to restrict agents from accessing certain files.
+
+\pbhead{How to do it:}
+
+On Linux and macOS, use \code{chmod} to change file and
+directory permissions (\href{https://man7.org/linux/man-pages/man1/chmod.1.html}{chmod}). On
+Windows, use \code{icacls} or the file's Security properties to change access permissions
+(\href{https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/icacls}{Microsoft:
+icacls}). Apply the restrictions to the accounts under which the agent's processes run.
+
+\pbhead{Points to consider:}
+
+Even after changing file permissions, access through already open files or handles continues
+or an agent who has required privileges can undo the
+changes. \href{https://man7.org/linux/man-pages/man2/open.2.html}{Linux open(2)} and
+\href{https://learn.microsoft.com/en-us/windows/win32/secauthz/requesting-access-rights-to-an-object}{Microsoft:
+Access rights}.
+
+\subsection{6. Limit resource consumption}
+
+Operating systems provide controls which can limit the amount of computing resources available to a
+process. These can include things such as excessive processor usage, memory exhaustion, disk
+consumption and uncontrolled process creation.
+
+This approach restricts certain activities rather than simply halting the agent's execution.
+
+\pbhead{Who can use this method:}
+
+Machine administrators and machine operators authorized to set resource limits on the affected
+processes, services, user accounts or groups of processes.
+
+\pbhead{How to do it:}
+
+Identify the resource being consumed and the processes responsible for its consumption.
+
+Select a restriction according to the activity you want to contain:
+
+\begin{itemize}
+\item \textbf{Processor (CPU) limits:} Restrict the amount of processor time available to the
+affected processes.
+\item \textbf{Memory limits:} Restrict how much memory the processes can use.
+\item \textbf{Process-count limits:} Restrict the number of processes or threads that can be
+created. Threads are units of execution within a process.
+\item \textbf{Storage quotas:} Restrict the amount of disk space that an affected account or
+workload can consume.
+\item \textbf{Input/output (I/O) limits:} Restrict the rate of supported operations, such as reading
+from and writing to storage devices.
+\end{itemize}
+
+Apply the restriction to the affected processes, accounts and groups. Check whether the restriction
+is applied to processes that are already running or only to processes that are started subsequently.
+
+% The next paragraph and the point under "Points to consider" stood in method 5 until version 15
+% ("Restrict resource use"). They are moved here word for word.
+On Linux, you can use cgroup limits to restrict CPU usage,
+memory consumption and the number of processes and threads. For systemd services, \code{systemctl
+set-property} can apply these limits to a running service. For example, \code{CPUQuota=} limits CPU
+usage, \code{MemoryHigh=} applies memory pressure when usage exceeds a threshold, and
+\code{TasksMax=} limits the creation of additional tasks. \code{MemoryMax=} sets a hard memory limit
+that can cause the kernel to kill processes if memory cannot be reclaimed
+(\href{https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html}{systemd
+resource control}). On Windows, programs can set resource limits for processes assigned to a job
+object through the
+\href{https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects\#job-limits-and-notifications}{job-object
+interface}.
+
+\pbhead{Points to consider:}
+
+CPU limits can slow down execution, and memory limits can cause termination or allocation
+failures. On Linux, exceeding \code{MemoryMax=} when memory cannot be reclaimed invokes the
+out-of-memory killer, which can lead to termination of processes in the affected cgroup. See
+\href{https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html\#MemoryMax=}{systemd
+resource control}.
+
+\subsection{7. Shut down the operating system}
+
+Shutting down the operating system stops execution within that OS instance. That's different from
+suspending or terminating selected processes as that would only affect the processes in question.
+Shutting down the OS would affect all applications and services running within that instance.
+
+This method relies on the OS doing the shutdown. It's different from forcibly shutting down a VM via
+its hypervisor or physically powering off the physical machine.
+
+\pbhead{Who can use this method:}
+
+Users whose operating system permissions allow them to shut down the machine, and machine
+administrators authorized to shut down the affected operating-system instance.
+
+\pbhead{How to do it:}
+
+Identify which OS instance you need to shut down and work out what other apps and services will be
+impacted.
+
+Use the operating system's shutdown or halt control. Select a complete shutdown rather than restart,
+sleep or hibernation.
+
+If the operating system is unresponsive, cannot be trusted to complete the shutdown, or does not
+stop within the required time, use the controls provided by the compute platform or physical
+hardware.
+
+Check whether the management system can automatically restart the machine or create a replacement
+machine to run the affected workload. Where appropriate use the techniques outlined in the compute
+platform and hardware sections to prevent this.
+
+\pbhead{Points to consider:}
+
+\textbf{Execution can continue during a shutdown.} An orderly shutdown will allow the applications
+and services to carry out their operations and execute any required clean up routines prior to
+terminating.
+
+\textbf{Sleep and hibernation are not equivalent to a complete shutdown.} They can preserve
+execution state for later resumption. Some low-power states also allow background activity.
+(\href{https://learn.microsoft.com/en-us/windows/win32/power/system-power-states}{Microsoft: System
+power states}.)
+
+\pbhead{How to verify:}
+
+Use an interface outside of the affected OS to confirm that the shutdown has actually completed. For
+a VM you'd check its power/execution state via the hypervisor. For a physical machine you'd check
+its console or hardware management interface.
+
+The loss of a remote connection or the absence of any network traffic does not in itself prove that
+the OS has stopped.
+
+Check that the affected machine has either restarted or that its workload has been switched over to
+a replacement machine.

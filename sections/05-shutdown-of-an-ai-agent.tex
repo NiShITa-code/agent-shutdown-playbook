@@ -1,0 +1,46 @@
+\section{Shutdown of an AI agent}\label{sec:shutdown-of-an-ai-agent}
+
+Shutdown can be defined in a number of different ways.
+
+In AI safety research a lot of work is being done on the concept of corrigibility, which refers to
+AI systems' willingness to cooperate with corrective interventions like shutdown. (\href{https://intelligence.org/files/Corrigibility.pdf}{Soares et al.,
+2015}). The shutdown problem is more about how to build an agent that will shut down when the
+shutdown button is pressed, and would not attempt to prevent the button being pressed
+(\href{https://link.springer.com/article/10.1007/s11098-024-02153-3}{Thornley, The shutdown
+problem}).
+
+The 2026 Singapore Consensus on AI safety research priorities takes the concept of interruptibility
+further: human operators should be able to safely interrupt, redirect, stop and reverse an agent's
+actions at any time and the agent itself should not be able to interfere with those mechanisms
+(\href{https://arxiv.org/pdf/2608.14611}{Singapore Consensus 2026}).
+
+From a regulatory point of view, shutdown is a capability that someone has to have. The EU AI Act
+requires that the persons responsible for a high risk AI system can, as appropriate and
+proportionate, have the ability to shut it down via a `stop' button or similar mechanism which
+brings it to a safe state (\href{https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-14}{EU
+AI Act, Article 14(4)(e)}).
+
+We are more focused towards how to execute shut down and its outcomes rather than agent cooperation
+or who should have the control.
+
+Shutting down an agent is rarely a single action because an agent’s work can span across multiple
+places. An agent can be completely cooperative when we ask it to shut down and still can not stop
+the ongoing work already started and out of its reach. A `stop' button may terminate its run without
+necessarily terminating its tools, sub-agents or work on other systems.
+
+\textbf{In this playbook, shutting down an agent means bringing the agent and the work it started
+(within a given scope) to a safe state; a state in which it is stopped and cannot be restarted
+without the explicit decision of the people responsible.}
+
+That's something we take from the field of functional safety, IEC 61508 defines a safe state as a
+state of the equipment under control in which safety is achieved. It doesn't necessarily mean that
+the whole system is stopped; it may need some controls to continue operating, and it has to be
+achieved within the time available to prevent any harm
+(\href{https://www.ntnu.edu/documents/624876/1277590549/chapt10-sis.pdf/\#page=8}{NTNU on IEC
+61508-4}; \href{https://jvatn.folk.ntnu.no/eLearning/PK6032/pdf/Ch2-SISBook.pdf\#page=5}{NTNU on
+safety-instrumented systems}).
+
+\textbf{A shutdown is successful when the safe state is achieved within its scope and deadline, and
+it is maintained for as long as required. Whether or not work can be resumed at a later stage is
+part of the shutdown objectives. For example, a precautionary shutdown can provide a way back as
+long as only the people who are authorized can use it.}
